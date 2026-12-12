@@ -38,15 +38,18 @@ def hm_celdas(s):
         return []
     if len(toks) % 2 != 0:
         raise ValueError(f'horarios impares (deben venir en pares): {toks} en {s!r}')
-    vals = []
-    for x in toks:
-        if ':' in x:
-            h, mm = x.split(':')
-            vals.append((int(h), int(mm)))
-        elif len(x) >= 3:
-            vals.append((int(x[:-2]), int(x[-2:])))
-        else:
-            vals.append((int(x), 0))
+    try:
+        vals = []
+        for x in toks:
+            if ':' in x:
+                h, mm = x.split(':')
+                vals.append((int(h), int(mm)))
+            elif len(x) >= 3:
+                vals.append((int(x[:-2]), int(x[-2:])))
+            else:
+                vals.append((int(x), 0))
+    except ValueError as e:
+        raise ValueError(f'token de horario no numerico: {toks} en {s!r}') from e
     sesiones = []
     for i in range(0, len(vals), 2):
         (h1, m1), (h2, m2) = vals[i], vals[i + 1]
