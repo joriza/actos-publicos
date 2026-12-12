@@ -112,3 +112,7 @@ Columnas: **Grupo** (cursos con `+`; escuela entre paréntesis si es única) |
 1. Leer `reglas.md` (reglas + pendientes).
 2. Definir qué días están activos y qué cursos/escuelas quedan fuera.
 3. Regenerar el listado en el formato estándar (`.md` + `.xlsx` + `.pdf`).
+
+## NTI Secundaria (DD-Secundatia-2026.xlsx)
+
+Embudo con franjas con ubicación: 39 → 16 (escuelas) → 7 elegibles (3436, 3438, 3439, 3440, 3449, 3451, 3464) → 21 grupos (máx 3 cursos). Sin selección propia aún. Detalle: salidas/nti_secundaria_combinaciones.md. Con la regla de borde en misma escuela, **revivieron 3438 y 3449**.
