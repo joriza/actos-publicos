@@ -73,7 +73,7 @@ separación. El usuario los ajusta cuando cambian sus compromisos:
 ## Pendientes (para retomar)
 1. ~~Definir tope de minutos muertos aceptables~~ — el techo de 180 min/día fue RETIRADO por el usuario; los tiempos muertos largos son válidos y se informan.
 2. Ponderar por duración de sesión (hoy es dato, no ranking). Métrica candidata: cursada por minuto no productivo.
-3. Tiempos reales de traslado por par de sedes (hoy: 30 min uniforme).
+3. Tiempos reales de traslado por par de sedes (hoy: 30 min uniforme). El usuario indica que hay escuelas a MENOS de 30 min entre sí: la aproximación uniforme las penaliza de más. Faltaría afinar cuáles pares de sedes quedan cerca y permitirles menos separación.
 4. Geografía real de las sedes para ordenar dentro de cada día.
 5. Índice por curso (curso → sus mejores combinaciones) para consulta en vivo.
 6. Horarios ocupados: ver sección propia arriba — REGLA GENERAL para todas las asignaturas; el usuario los ajustará según cambien sus compromisos.
