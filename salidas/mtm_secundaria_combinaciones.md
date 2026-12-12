@@ -49,8 +49,8 @@ PASO 4  Selección del usuario                pendiente (sin selección aún)
 | 3371 | MS0043 | escuela excluida (regla general) |
 | 3372 | MS0043 | escuela excluida (regla general) |
 | 3380 | MS0050 | escuela excluida (regla general) |
-| 3384 | MS0053 | escuela PERMANENTE (MS0053) |
-| 3385 | MS0053 | escuela PERMANENTE (MS0053) |
+| 3384 | MS0053 | escuela excluida (regla general) |
+| 3385 | MS0053 | escuela excluida (regla general) |
 | 3386 | MS0054 | escuela excluida (regla general) |
 | 3387 | MS0054 | escuela excluida (regla general) |
 | 3388 | MS0054 | escuela excluida (regla general) |

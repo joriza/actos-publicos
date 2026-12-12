@@ -83,5 +83,4 @@ Regla de factibilidad (confirmada):
 5. Índice por curso (curso → sus mejores combinaciones) para consulta en vivo.
 6. Horarios ocupados: ver sección propia arriba — REGLA GENERAL para todas las asignaturas; el usuario los ajustará según cambien sus compromisos.
 7. Escuelas lejanas: se acumulan a medida que el usuario las detecta — REGLA GENERAL acumulativa, 31 escuelas:
-   - **PERMANENTE (no reactivable en ningún escenario, indicado por el usuario): MS0053.**
-   - Las demás quedan sujetas a la regla acumulativa general: MS0002, MS0008, MS0015, MS0023, MS0027, MS0028, MS0029, MS0031, MS0033, MS0036, MS0038, MS0040, MS0043, MS0047, MS0050, MS0053, MS0054, MS0056, MS0058, MS0059, MS0062, MS0064, MS0065, MS0071, MS0072, MS0073, MS0077, MS0080, MS0082, MS0083, MS0084 (MS0007 vigente en turnos diurnos; MS0027 y MS0050 agregadas por el usuario).
+   - Lista completa: MS0002, MS0008, MS0015, MS0023, MS0027, MS0028, MS0029, MS0031, MS0033, MS0036, MS0038, MS0040, MS0043, MS0047, MS0050, MS0053, MS0054, MS0056, MS0058, MS0059, MS0062, MS0064, MS0065, MS0071, MS0072, MS0073, MS0077, MS0080, MS0082, MS0083, MS0084 (MS0007 vigente en turnos diurnos; MS0027 y MS0050 agregadas por el usuario).

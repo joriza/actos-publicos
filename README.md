@@ -31,8 +31,7 @@ paquetes obligatorios.
    franja es viable (sin traslado). **El solape de ocupación nunca se relaja; solo el traslado**
    es afinable cuando existan tiempos reales.
 6. **Exclusiones de escuelas — regla general acumulativa** (31 escuelas, persisten entre
-   asignaturas, planillas y sesiones; lista completa en `reglas.md`). **MS0053 es excluida
-   permanentemente** (no reactivable). **MS0007 solo vale en turnos diurnos** (sesión nocturna o
+   asignaturas, planillas y sesiones; lista completa en `reglas.md`). **MS0007 solo vale en turnos diurnos** (sesión nocturna o
    turno V/N = excluida). C3Z excluye además 0461 por distancia; 0465 ("posible cierre") es
    comodín de última instancia.
 7. **Orden de los listados**: más cursos → menos días → menos NP semanal (desempate: menor ref).

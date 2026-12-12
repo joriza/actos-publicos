@@ -1,5 +1,5 @@
 """Pipeline por asignatura sobre DD-Secundatia-2026.xlsx (version validada en NTI/IAF).
-Reglas: exclusion acumulativa de escuelas + MS0053 permanente + MS0007 solo diurna (turno V/N o
+Reglas: exclusion acumulativa de escuelas + MS0007 solo diurna (turno V/N o
 sesion >= 19:00); franjas con ubicacion (sin solape y gap>=30 si escuela distinta, empalme en
 misma escuela viable); >=30 min entre sedes; orden mas cursos -> menos dias -> menos NP."""
 import itertools
@@ -14,7 +14,6 @@ from openpyxl.styles import Font, PatternFill, Border, Side
 
 CODE = sys.argv[1] if len(sys.argv) > 1 else 'MTM'
 EXCL = {'MS0002','MS0008','MS0015','MS0023','MS0027','MS0028','MS0029','MS0031','MS0033','MS0036','MS0038','MS0040','MS0043','MS0047','MS0050','MS0053','MS0054','MS0056','MS0058','MS0059','MS0062','MS0064','MS0065','MS0071','MS0072','MS0073','MS0077','MS0080','MS0082','MS0083','MS0084'}
-PERMANENTE = {'MS0053'}
 FR = {0:[(510,750,'MS0005')],1:[(570,750,'MS0005'),(780,900,'MT0003')],
       2:[(435,615,'MS0009'),(1050,1290,'MT0003')],3:[(1050,1290,'MT0003')],
       4:[(460,640,'MS0005'),(960,1080,'MS0004')]}
@@ -117,9 +116,7 @@ for ref, esc, turno, ses in rows:
         caen2.append((ref, esc, 'horario ilegible (excluido por seguridad, revisar dato)'))
         continue
     nocturna = any(a >= 19 * 60 for _, a, _ in ses)
-    if esc in PERMANENTE:
-        caen2.append((ref, esc, 'escuela PERMANENTE (MS0053)'))
-    elif esc in EXCL:
+    if esc in EXCL:
         caen2.append((ref, esc, 'escuela excluida (regla general)'))
     elif esc == 'MS0007' and (turno in ('V', 'N') or nocturna):
         caen2.append((ref, esc, 'MS0007 solo turnos diurnos (sesion nocturna)'))
