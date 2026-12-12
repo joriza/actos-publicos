@@ -116,3 +116,7 @@ Columnas: **Grupo** (cursos con `+`; escuela entre paréntesis si es única) |
 ## NTI Secundaria (DD-Secundatia-2026.xlsx)
 
 Embudo con franjas con ubicación: 39 → 16 (escuelas) → 6 elegibles (3436, 3438, 3439, 3440, 3451, 3464) → 47 grupos (máx 5 cursos; 3449 cae por quedar a 25' de una franja en escuela distinta). Sin selección propia aún. Detalle: salidas/nti_secundaria_combinaciones.md.
+
+## IAF Secundaria (DD-Secundatia-2026.xlsx)
+
+Embudo con franjas con ubicación: 52 → 25 (escuelas) → **10 elegibles** (5782, 5788, 5790, 5791, 5794, 5797, 5812, 5814, 5815, 5827) → 239 grupos (máx 6 cursos). Sin selección propia aún. Detalle: salidas/iaf_secundaria_combinaciones.md.
