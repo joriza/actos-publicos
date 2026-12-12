@@ -75,6 +75,15 @@ Regla de factibilidad (confirmada):
 - Los traslados entre las propias franjas del docente también suponen ≤ 30 min (confirmado: MAR
   MS0005 12:30 → MT0003 13:00).
 
+## Vacantes y datos (reglas de entrada cruda)
+
+- **El crudo manda**: `DD-Secundaria-2026.xlsx` es la fuente única (tal como llega del operador
+  autorizado); no se heredan correcciones manuales previas. Correcciones futuras de dato solo con
+  confirmación explícita del usuario, documentadas acá.
+- Se excluyen con causa visible: vacantes en **ROJO** (cubiertas), filas con **"Cierre de curso"**
+  en Docente Designado, horarios ilegibles.
+- Referencia histórica: `DD-Secundaria-2026-ant.xlsx` (versión limpiada a mano, superada).
+
 ## Pendientes (para retomar)
 1. ~~Definir tope de minutos muertos aceptables~~ — el techo de 180 min/día fue RETIRADO por el usuario; los tiempos muertos largos son válidos y se informan.
 2. Ponderar por duración de sesión (hoy es dato, no ranking). Métrica candidata: cursada por minuto no productivo.

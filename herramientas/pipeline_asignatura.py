@@ -61,8 +61,20 @@ def hm(s):
     """Compatibilidad: un unico rango."""
     return hm_celdas(s)[0]
 
-wb = openpyxl.load_workbook('DD-Secundatia-2026.xlsx', data_only=True)
-ws = wb.worksheets[0]
+ARCHIVO = 'DD-Secundaria-2026.xlsx'      # crudo tal como llega (formato de entrada definitivo)
+wb_val = openpyxl.load_workbook(ARCHIVO, data_only=True)
+wb_font = openpyxl.load_workbook(ARCHIVO)                 # para detectar vacantes en ROJO
+ws = wb_val.worksheets[0]
+ws_font = wb_font.worksheets[0]
+
+# localizar fila de encabezado (col A = 'Referencia') y saltar las notas iniciales
+fila_header = None
+for i, row in enumerate(ws.iter_rows(max_row=20, values_only=True), start=1):
+    if row[0] is not None and str(row[0]).strip().lower().startswith('referencia'):
+        fila_header = i
+        break
+assert fila_header, 'no encontre la fila de encabezado Referencia'
+print(f'entrada cruda: datos desde la fila {fila_header + 1}')
 rows = []
 dudosos = []
 marcados_ilegibles: list[int] = []
@@ -102,6 +114,20 @@ for r in ws.iter_rows(min_row=2, values_only=True):
             dudoso_curso = True
     if not ses and not dudoso_curso:
         caen0.append((int(str(r[0])), esc, 'sin horario legible en toda la fila'))
+        continue
+    if not ses and not dudoso_curso:
+        caen0.append((int(str(r[0])), esc, 'sin horario legible en toda la fila'))
+        continue
+    # vacante cubierta en ROJO (marca del operador en la fila)
+    c_ref = ws_font.cell(row=fila_header + 1 + len(rows), column=1)
+    col = c_ref.font.color
+    es_roja = bool(col and col.type == 'rgb' and isinstance(col.rgb, str) and 'FF0000' in col.rgb.upper())
+    if es_roja:
+        caen0.append((int(str(r[0])), esc, 'vacante cubierta (roja)'))
+        continue
+    docente = str(r[19] or '').strip()
+    if 'cierre de curso' in docente.lower():
+        caen0.append((int(str(r[0])), esc, f'cierre de curso ({docente})'))
         continue
     rows.append((int(str(r[0])), esc, str(r[10] or ''), ses))
 print(f'P0-1: {n0} cursos / {len(esc0)} escuelas; dudosos: {dudosos or "ninguno"}')
@@ -212,9 +238,9 @@ L = [f'# {CODE} — DD-Secundatia-2026.xlsx (catálogo completo, sin selección 
      f'PASO 3  Horarios ocupados (con ubicación)     {ne} cursos    (−{len(caen3)} cursos)',
      'PASO 4  Selección del usuario                pendiente (sin selección aún)',
      '```\n',
-     '## Causa de caída por curso (PASO 2 y 3)\n',
+     '## Causa de caída por curso (PASO 0 a 3)\n',
      '| Ref | Escuela | Causa |', '|---|---|---|']
-for ref, esc, c in sorted(caen2):
+for ref, esc, c in sorted(caen0 + caen2):
     L.append(f"| {ref} | {esc} | {c} |")
 for ref in sorted(caen3):
     e, c = caen3[ref]
@@ -254,7 +280,7 @@ for col, w in zip('ABCDE', [34, 26, 34, 12, 80], strict=True):
     ws2.column_dimensions[col].width = w
 wsx = wb2.create_sheet('Embudo y Caidas')
 wsx.append(['Ref', 'Escuela', 'Causa'])
-for ref, esc, c in sorted(caen2):
+for ref, esc, c in sorted(caen0 + caen2):
     wsx.append([ref, esc, c])
 for ref in sorted(caen3):
     e, c = caen3[ref]

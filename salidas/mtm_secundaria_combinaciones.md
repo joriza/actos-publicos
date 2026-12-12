@@ -13,7 +13,7 @@ PASO 3  Horarios ocupados (con ubicación)     10 cursos    (−55 cursos)
 PASO 4  Selección del usuario                pendiente (sin selección aún)
 ```
 
-## Causa de caída por curso (PASO 2 y 3)
+## Causa de caída por curso (PASO 0 a 3)
 
 | Ref | Escuela | Causa |
 |---|---|---|

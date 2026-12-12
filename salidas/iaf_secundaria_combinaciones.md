@@ -13,7 +13,7 @@ PASO 3  Horarios ocupados (con ubicación)     9 cursos    (−15 cursos)
 PASO 4  Selección del usuario                pendiente (sin selección aún)
 ```
 
-## Causa de caída por curso (PASO 2 y 3)
+## Causa de caída por curso (PASO 0 a 3)
 
 | Ref | Escuela | Causa |
 |---|---|---|
@@ -30,8 +30,8 @@ PASO 4  Selección del usuario                pendiente (sin selección aún)
 | 5807 | MS0036 | escuela excluida (regla general) |
 | 5808 | MS0036 | escuela excluida (regla general) |
 | 5810 | MS0040 | escuela excluida (regla general) |
-| 5816 | MS0053 | escuela PERMANENTE (MS0053) |
-| 5817 | MS0053 | escuela PERMANENTE (MS0053) |
+| 5816 | MS0053 | escuela excluida (regla general) |
+| 5817 | MS0053 | escuela excluida (regla general) |
 | 5818 | MS0054 | escuela excluida (regla general) |
 | 5819 | MS0056 | escuela excluida (regla general) |
 | 5820 | MS0064 | escuela excluida (regla general) |

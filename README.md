@@ -57,14 +57,22 @@ Ejemplo real (NTI sobre `DD-Secundatia-2026.xlsx`): 39 cursos → 16 (escuelas) 
 
 ## Herramientas
 
-`herramientas/pipeline_asignatura.py` automatiza el embudo por asignatura:
+`herramientas/pipeline_asignatura.py` automatiza el embudo por asignatura sobre el **crudo**
+`DD-Secundaria-2026.xlsx` tal como llega (formato de entrada definitivo; la versión previa
+limpiada a mano queda como referencia en `DD-Secundaria-2026-ant.xlsx`):
 
 ```
 python herramientas/pipeline_asignatura.py <CODIGO>    # ej. MTM
 ```
 
 Genera `salidas/<codigo>_secundaria_combinaciones.md/.xlsx` con: embudo, causa de caída por
-curso, tabla de elegibles y catálogo completo de combinaciones. El parser de horarios (PASO 1)
+curso, tabla de elegibles y catálogo completo de combinaciones.
+
+**Limpieza automática del crudo**: salta las filas de notas del encabezado; excluye con causa
+visible las **vacantes en ROJO** (cubiertas, marca del operador), las filas con **"Cierre de
+curso"** en Docente Designado y las de horario ilegible. **El crudo manda**: no se heredan
+correcciones manuales previas — cualquier corrección de dato futuro se documenta explícitamente
+en `reglas.md` con confirmación del usuario. El parser de horarios (PASO 1)
 tolera los formatos que deja cada operador de carga (`hs` pegado, coma/punto decimal, `920` =
 9:20, guion como rango, sesiones dobles en una celda, espacios en los minutos); los horarios
 **siempre vienen en pares inicio/fin** y se emparejan en orden.
