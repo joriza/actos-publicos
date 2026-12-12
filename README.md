@@ -88,6 +88,13 @@ PASO 4  Selección del usuario (criterio propio, ej. −3438, −3459)   5 curso
 - **FQA (DD-FQA-2026.xlsx)**: embudo 97 cursos/48 escuelas → dato corregido 5464 (JUE 9:20-11:20) → −52 cursos/23 escuelas (exclusiones generales, ahora 29 escuelas) → −31 por franjas ocupadas → **14 cursos elegibles / 12 escuelas** → 817 grupos (máximo 8 cursos; mejor NP de 8 cursos: 640' en 5 días). Sin selección propia del usuario aún.
 - Flujo: rama por experimento, commit por avance, el usuario decide merge o descarte.
 
+## FIS (DD-Secundatia-2026.xlsx)
+
+Planilla Secundaria 2026 (~80 asignaturas; el código va entre paréntesis en la celda, ej. `(FIS) FÍSICA`).
+Trabajo de a una asignatura por vez; análisis por pedido. **FIS: 8 cursos → 0 elegibles**
+(−4 por escuelas excluidas, −4 por franjas ocupadas de viernes a la tarde). No hay catálogo.
+Detalle: `salidas/fis_analisis.md`.
+
 ## Estado y pendientes
 
 - Máximo general: 7 cursos simultáneos factibles (sin restricción de días).
