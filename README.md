@@ -120,3 +120,9 @@ Embudo con franjas con ubicación: 39 → 16 (escuelas) → 6 elegibles (3436, 3
 ## IAF Secundaria (DD-Secundatia-2026.xlsx)
 
 Embudo con franjas con ubicación: 52 → 24 (escuelas, MS0007 nocturna excluida) → **9 elegibles** (5782, 5788, 5791, 5794, 5797, 5812, 5814, 5815, 5827) → 119 grupos incl. 9 individuales (máx 5 cursos). Idéntico embudo al de DD-IAF-2026.xlsx con reglas nuevas (salidas/iaf_reglas_nuevas_combinaciones.md): los datos IAF son iguales en ambas planillas. Sin selección propia aún.
+
+## Herramientas
+
+`herramientas/pipeline_asignatura.py` — automatiza el embudo por asignatura sobre DD-Secundatia-2026.xlsx:
+`python herramientas/pipeline_asignatura.py <CODIGO>` (ej. MTM). Genera `salidas/<codigo>_secundaria_combinaciones.md/.xlsx`.
+Limpieza de horarios (PASO 1) con parser tolerante; curso con celda ilegible → **excluido por seguridad** y reportado, nunca elegible con horario parcial.
