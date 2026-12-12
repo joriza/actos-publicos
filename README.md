@@ -33,8 +33,9 @@ traslados y tiempos muertos, para poder decidir en vivo sobre el catálogo.
 |---|---|
 | `reglas.md` | Reglas completas del análisis, hallazgos clave y pendientes |
 | `especificacion_listado_pares_sin_mier_jue.md` | Especificación detallada (22 reglas, S1-S22) del listado de C3Z |
+| `especificacion_nti_combinaciones_seleccion.md` | Especificación (23 reglas) del listado vigente de NTI (selección con orden por más cursos → menos días → menos NP) |
 | `ejemplo_formato_cuadro.md` | Plantilla del formato de tabla preferido |
-| `DD-c3z-2026.xlsx`, `DD-NTI-2026.xlsx` | Planillas fuente (no modificar) |
+| `DD-c3z-2026.xlsx`, `DD-NTI-2026.xlsx`, `DD-IAF-2026.xlsx` | Planillas fuente (no modificar) |
 
 ### Salidas de análisis (carpeta `salidas/`)
 
@@ -49,9 +50,22 @@ Todos los catálogos y listados generados, en los tres formatos (.md / .xlsx / .
 | `nti_pares_pasada2.*` | NTI pasada 2: 18 cursos, 13 escuelas, 139 pares |
 | `nti_trios_pasada2.*` | NTI pasada 2: 609 tríos |
 | `nti_cuartetos_pasada2.*` | NTI pasada 2: 574 cuartetos con techo NP 180 min/día |
+| `nti_grupos_todos_pasada3.*` | NTI pasada 3: todos los tamaños con techo 180 min/día |
+| `nti_grupos_todos_sin_techo.*` | NTI pasada 3: todos los tamaños SIN techo (63 grupos) |
+| `nti_grupos_sin_3438.*` | NTI: catálogo sin curso 3438 (31 grupos) |
+| `nti_combinaciones_seleccion.*` | **NTI vigente**: selección 3436/3439/3440/3451/3464 → 23 combinaciones ordenadas (más cursos → menos días → menos NP) + referencia de cursos individuales |
 
 > Convención: los archivos generados por el análisis (listados y catálogos) se guardan en `salidas/`;
 > la documentación y reglas quedan en la raíz. Próximas salidas seguirán esa estructura.
+
+## Estado actual (rama `pruebas-nti`)
+
+- **Selección activa del usuario**: cursos 3436, 3439, 3440, 3451, 3464 (excluidos del juego: 3438 y 3459).
+- **Exclusiones de escuelas NTI acumuladas (14)**: MS0002, MS0023, MS0029, MS0031, MS0036, MS0040, MS0047, MS0053, MS0056, MS0058, MS0065, MS0071, MS0072, MS0083. **MS0007 (Curupaytí 714) vigente en turnos diurnos.**
+- **Horarios ocupados (no solapar, ≥30 min de separación)**: LUN 8:30-12:30 · MAR 9:30-15:00 · MIE 7:15-10:15 y 17:30-21:30 · JUE 17:30-21:30 · VIE 7:40-10:40 y 16:00-18:00.
+- **Techo de NP diario: retirado** (los tiempos muertos largos son válidos y se informan).
+- **Orden de listados: más cursos → menos días → menos NP semanal.**
+- Flujo: rama por experimento, commit por avance, el usuario decide merge o descarte.
 
 ## Estado y pendientes
 

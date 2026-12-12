@@ -48,10 +48,9 @@
 - Columna "Sesiones": TODAS las sesiones del grupo en orden cronologico (por dia de la semana y, a igual dia, por horario), formato `LUN 18:30-19:05(0456)` con el **codigo resumido de ESCUELA** entre parentesis (no el codigo de curso).
 - Costos por dia: `X'm` = minutos muertos en sede, `Y't` = traslados (30 min c/u), `0` = dia limpio.
 - No productivo = muertos + traslados x 30, por semana.
-- Orden de listados: menor cantidad de dias involucrados, luego menor tiempo no productivo.
+- Orden de listados (VIGENTE): más cursos primero, luego menor cantidad de dias involucrados, luego menor tiempo no productivo.
 
-## Archivos generados
-- `combinaciones_final.md` — informe consolidado: criterios, tabla de cursos, top 10 por tamaño (2 a 7) con detalle horario y costos por día, cuadro destacado de referencia.
+## Archivos generados- `combinaciones_final.md` — informe consolidado: criterios, tabla de cursos, top 10 por tamaño (2 a 7) con detalle horario y costos por día, cuadro destacado de referencia.
 - `agrupamientos_sin_0461.md` — catálogo de grupos 2-7 con costos por día (m = muertos, t = traslados ×30').
 - `agrupamientos_sin_0461_sin_miercoles.md` — catálogo intermedio (15 cursos, miércoles fuera; superado).
 - `agrupamientos_con_miercoles.md` — catálogo VIGENTE: 21 cursos, miércoles activo, columna "Miércoles" marcando [M] los grupos con sesión ese día, más top de grupos con miércoles por tamaño.
@@ -61,9 +60,20 @@
 - `agrupamientos.md` — catálogo completo ANTERIOR (incluye 0461; quedó superado).
 - `combinaciones.md` — catálogo completo ANTERIOR (pares/tríos/cuartetos por compacidad; superado).
 
+## Horarios ocupados NTI (vigentes)
+Se tratan como bloques fijos que requieren traslado: una sesión de curso no puede solaparse con ellos
+y debe dejar ≥ 30 min de separación. El usuario los ajusta cuando cambian sus compromisos:
+- Lunes 8:30-12:30
+- Martes 9:30-15:00
+- Miércoles 7:15-10:15 y 17:30-21:30
+- Jueves 17:30-21:30
+- Viernes 7:40-10:40 y 16:00-18:00
+
 ## Pendientes (para retomar)
-1. Definir tope de minutos muertos aceptables (por día y/o semanal) y podar catálogos.
+1. ~~Definir tope de minutos muertos aceptables~~ — el techo de 180 min/día fue RETIRADO por el usuario; los tiempos muertos largos son válidos y se informan.
 2. Ponderar por duración de sesión (hoy es dato, no ranking). Métrica candidata: cursada por minuto no productivo.
-3. Tiempos reales de traslado por par de sedes (hoy: 30 min uniforme) — recuperaría cadenas hoy descartadas (ej. 9032+9036 el miércoles, espalda con espalda entre 0460 y 0464).
+3. Tiempos reales de traslado por par de sedes (hoy: 30 min uniforme).
 4. Geografía real de las sedes para ordenar dentro de cada día.
-5. Índice por curso (curso → sus mejores combinaciones) para consulta en vivo durante la toma.
+5. Índice por curso (curso → sus mejores combinaciones) para consulta en vivo.
+6. Horarios ocupados NTI: ver sección propia arriba; el usuario los ajustará según cambien sus compromisos.
+7. Escuelas lejanas NTI: se acumulan a medida que el usuario las detecta (14 excluidas; MS0007 vigente en turnos diurnos).
