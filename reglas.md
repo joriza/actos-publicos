@@ -60,9 +60,10 @@
 - `agrupamientos.md` — catálogo completo ANTERIOR (incluye 0461; quedó superado).
 - `combinaciones.md` — catálogo completo ANTERIOR (pares/tríos/cuartetos por compacidad; superado).
 
-## Horarios ocupados NTI (vigentes)
-Se tratan como bloques fijos que requieren traslado: una sesión de curso no puede solaparse con ellos
-y debe dejar ≥ 30 min de separación. El usuario los ajusta cuando cambian sus compromisos:
+## Horarios ocupados (GENERALES — todas las asignaturas)
+Aplican a CUALQUIER análisis (C3Z, NTI, IAF o futuros), no solo a NTI. Se tratan como bloques fijos
+que requieren traslado: una sesión de curso no puede solaparse con ellos y debe dejar ≥ 30 min de
+separación. El usuario los ajusta cuando cambian sus compromisos:
 - Lunes 8:30-12:30
 - Martes 9:30-15:00
 - Miércoles 7:15-10:15 y 17:30-21:30
@@ -75,5 +76,5 @@ y debe dejar ≥ 30 min de separación. El usuario los ajusta cuando cambian sus
 3. Tiempos reales de traslado por par de sedes (hoy: 30 min uniforme).
 4. Geografía real de las sedes para ordenar dentro de cada día.
 5. Índice por curso (curso → sus mejores combinaciones) para consulta en vivo.
-6. Horarios ocupados NTI: ver sección propia arriba; el usuario los ajustará según cambien sus compromisos.
+6. Horarios ocupados: ver sección propia arriba — REGLA GENERAL para todas las asignaturas; el usuario los ajustará según cambien sus compromisos.
 7. Escuelas lejanas NTI: se acumulan a medida que el usuario las detecta (14 excluidas; MS0007 vigente en turnos diurnos).

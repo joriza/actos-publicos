@@ -62,7 +62,7 @@ Todos los catálogos y listados generados, en los tres formatos (.md / .xlsx / .
 
 - **Selección activa del usuario**: cursos 3436, 3439, 3440, 3451, 3464 (excluidos del juego: 3438 y 3459).
 - **Exclusiones de escuelas NTI acumuladas (14)**: MS0002, MS0023, MS0029, MS0031, MS0036, MS0040, MS0047, MS0053, MS0056, MS0058, MS0065, MS0071, MS0072, MS0083. **MS0007 (Curupaytí 714) vigente en turnos diurnos.**
-- **Horarios ocupados (no solapar, ≥30 min de separación)**: LUN 8:30-12:30 · MAR 9:30-15:00 · MIE 7:15-10:15 y 17:30-21:30 · JUE 17:30-21:30 · VIE 7:40-10:40 y 16:00-18:00.
+- **Horarios ocupados — REGLA GENERAL para todas las asignaturas** (no solapar, ≥30 min de separación): LUN 8:30-12:30 · MAR 9:30-15:00 · MIE 7:15-10:15 y 17:30-21:30 · JUE 17:30-21:30 · VIE 7:40-10:40 y 16:00-18:00.
 - **Techo de NP diario: retirado** (los tiempos muertos largos son válidos y se informan).
 - **Orden de listados: más cursos → menos días → menos NP semanal.**
 - Flujo: rama por experimento, commit por avance, el usuario decide merge o descarte.

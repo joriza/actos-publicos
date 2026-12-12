@@ -15,8 +15,8 @@ Aplica a: `salidas/nti_combinaciones_seleccion.md/.xlsx/.pdf` — commit `cf4140
 - **S6.** Cursos excluidos por el usuario para esta selección: **3438 y 3459**.
 - **S7.** Restricciones de días: NINGUNA (todos los días activos). Las restricciones de días/horarios se reinician al cambiar de archivo origen; las de escuelas persisten.
 
-## 3. Horarios ocupados (otras asignaturas)
-- **S8.** Franjas ocupadas, tratadas como bloques fijos que requieren traslado: LUN 8:30–12:30 · MAR 9:30–15:00 · MIE 7:15–10:15 y 17:30–21:30 · JUE 17:30–21:30 · VIE 7:40–10:40 y 16:00–18:00.
+## 3. Horarios ocupados — REGLA GENERAL (todas las asignaturas)
+- **S8.** Franjas ocupadas, REGLA GENERAL aplicable a cualquier asignatura (C3Z, NTI, IAF, futuras), tratadas como bloques fijos que requieren traslado: LUN 8:30–12:30 · MAR 9:30–15:00 · MIE 7:15–10:15 y 17:30–21:30 · JUE 17:30–21:30 · VIE 7:40–10:40 y 16:00–18:00.
 - **S9.** Una sesión de curso no puede solaparse con una franja ocupada y debe dejar **≥ 30 min** de separación. Un curso que viole esto queda fuera del universo.
 
 ## 4. Factibilidad de un grupo
