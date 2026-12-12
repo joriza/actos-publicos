@@ -63,7 +63,7 @@ PASO 4  Selección del usuario                pendiente (sin selección aún)
 | 3398 | MS0065 | escuela excluida (regla general) |
 | 3399 | MS0065 | escuela excluida (regla general) |
 | 3400 | MS0065 | escuela excluida (regla general) |
-| 3401 | MS0065 | horario ilegible (excluido por seguridad, revisar dato) |
+| 3401 | MS0065 | escuela excluida (regla general) |
 | 3402 | MS0065 | escuela excluida (regla general) |
 | 3403 | MS0065 | escuela excluida (regla general) |
 | 3407 | MS0071 | escuela excluida (regla general) |

@@ -1,32 +1,55 @@
 # NTI — DD-Secundatia-2026.xlsx (catálogo completo, sin selección propia)
 
 Reglas vigentes: franjas ocupadas **con ubicación** (`horarios_ocupados.md`); contra franja de escuela
-distinta se exige sin solape **y** ≥30 min de separación; empalme en la misma escuela viable; ≥30 min entre sedes.
-Orden: más cursos → menos días → menos NP.
+distinta se exige sin solape **y** ≥30 min de separación; empalme en la misma escuela viable; ≥30 min entre
+sedes; MS0007 solo turnos diurnos; MS0053 excluida permanentemente. Orden: más cursos → menos días → menos NP.
 
 ## Embudo
 ```
-PASO 0  Archivo original (asignatura NTI)    39 cursos / 27 escuelas
+PASO 0  Archivo original (asignatura NTI)   39 cursos / 27 escuelas
 PASO 1  Limpieza (normalizar horarios)       39 cursos / 27 escuelas   (sin pérdidas)
-PASO 2  Excluir escuelas (regla general)     16 cursos / 6 escuelas    (−23 cursos)
-PASO 3  Horarios ocupados (con ubicación)     6 cursos / 6 escuelas    (−10 cursos)
+PASO 2  Excluir escuelas (regla general)     15 cursos    (−24 cursos)
+PASO 3  Horarios ocupados (con ubicación)     6 cursos    (−9 cursos)
 PASO 4  Selección del usuario                pendiente (sin selección aún)
 ```
 
-## Causa de caída por curso (PASO 3)
+## Causa de caída por curso (PASO 2 y 3)
 
 | Ref | Escuela | Causa |
 |---|---|---|
-| 3428 | | MIE 17:40-19:25 solapa franja 17:30-21:30@MT0003 |
-| 3429 | | MIE 19:25-21:25 solapa franja 17:30-21:30@MT0003 |
-| 3435 | | MIE 16:40-17:40 solapa franja 17:30-21:30@MT0003 |
-| 3437 | | VIE 16:30-18:25 solapa franja 16:00-18:00@MS0004 |
-| 3441 | | LUN 11:30-12:30 solapa franja 8:30-12:30@MS0005 |
-| 3442 | | VIE 17:00-18:00 solapa franja 16:00-18:00@MS0004 |
-| 3448 | | MIE 7:20-9:20 solapa franja 7:15-10:15@MS0009 |
-| 3449 | | JUE 15:05-17:05 deja solo 25' a franja 17:30-21:30@MT0003 (necesita 30') |
-| 3456 | | LUN 9:40-11:40 solapa franja 8:30-12:30@MS0005 |
-| 3465 | | MAR 14:45-15:45 solapa franja 13:00-15:00@MT0003 |
+| 3430 | MS0002 | escuela excluida (regla general) |
+| 3431 | MS0002 | escuela excluida (regla general) |
+| 3432 | MS0002 | escuela excluida (regla general) |
+| 3433 | MS0002 | escuela excluida (regla general) |
+| 3434 | MS0002 | escuela excluida (regla general) |
+| 3437 | MS0007 | MS0007 solo turnos diurnos (sesion nocturna) |
+| 3443 | MS0023 | escuela excluida (regla general) |
+| 3444 | MS0029 | escuela excluida (regla general) |
+| 3445 | MS0031 | escuela excluida (regla general) |
+| 3446 | MS0036 | escuela excluida (regla general) |
+| 3447 | MS0036 | escuela excluida (regla general) |
+| 3450 | MS0040 | escuela excluida (regla general) |
+| 3452 | MS0047 | escuela excluida (regla general) |
+| 3453 | MS0053 | escuela PERMANENTE (MS0053) |
+| 3454 | MS0053 | escuela PERMANENTE (MS0053) |
+| 3455 | MS0056 | escuela excluida (regla general) |
+| 3457 | MS0058 | escuela excluida (regla general) |
+| 3458 | MS0058 | escuela excluida (regla general) |
+| 3459 | MS0062 | escuela excluida (regla general) |
+| 3460 | MS0065 | escuela excluida (regla general) |
+| 3461 | MS0071 | escuela excluida (regla general) |
+| 3462 | MS0072 | escuela excluida (regla general) |
+| 3463 | MS0073 | escuela excluida (regla general) |
+| 3466 | MS0083 | escuela excluida (regla general) |
+| 3428 | MS0001 | MIE 17:40-19:25 solapa franja 17:30-21:30@MT0003 |
+| 3429 | MS0001 | MIE 19:25-21:25 solapa franja 17:30-21:30@MT0003 |
+| 3435 | MS0006 | MIE 16:40-17:40 solapa franja 17:30-21:30@MT0003 |
+| 3441 | MS0020 | LUN 11:30-12:30 solapa franja 8:30-12:30@MS0005 |
+| 3442 | MS0020 | VIE 17:00-18:00 solapa franja 16:00-18:00@MS0004 |
+| 3448 | MS0037 | MIE 7:20-9:20 solapa franja 7:15-10:15@MS0009 |
+| 3449 | MS0037 | JUE 15:05-17:05 deja solo 25' a franja 17:30-21:30@MT0003 (necesita 30') |
+| 3456 | MS0057 | LUN 9:40-11:40 solapa franja 8:30-12:30@MS0005 |
+| 3465 | MS0075 | MAR 14:45-15:45 solapa franja 13:00-15:00@MT0003 |
 
 ## Elegibles (6)
 
@@ -39,7 +62,7 @@ PASO 4  Selección del usuario                pendiente (sin selección aún)
 | 3451 | MS0046 | JUE 12:40-14:40 |
 | 3464 | MS0074 | MIE 11:30-12:30, JUE 11:30-12:30 |
 
-## Catálogo de combinaciones (47 grupos)
+## Catálogo de combinaciones (47 grupos: 6 de 1, 14 de 2, 16 de 3, 9 de 4, 2 de 5)
 
 | Grupo | Días | NP por día | NP semanal | Sesiones |
 |---|---|---|---|---|
@@ -91,5 +114,4 @@ PASO 4  Selección del usuario                pendiente (sin selección aún)
 | 3439 | LUN, JUE | LUN 0', JUE 0' | 0 | LUN 17:20-18:20(MS0013), JUE 15:10-16:10(MS0013) |
 | 3464 | MIE, JUE | MIE 0', JUE 0' | 0 | MIE 11:30-12:30(MS0074), JUE 11:30-12:30(MS0074) |
 
-> Sin selección propia del usuario aún. La selección previa de NTI (3436/3439/3440/3451/3464)
-> está contenida en este catálogo; regenerar con selección bajo pedido.
+> Sin selección propia del usuario aún; regenerar con selección bajo pedido.

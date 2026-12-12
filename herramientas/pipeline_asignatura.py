@@ -23,43 +23,33 @@ DIAS = ['LUN','MAR','MIE','JUE','VIE']
 def f(m): return f"{m//60}:{m%60:02d}"
 
 def hm_celdas(s):
-    """Extrae TODAS las sesiones (min inicio, min fin) de una celda de horario.
-    Formatos soportados: 'H:MM a H:MM', guion como rango, coma/punto decimal, 'hs' pegado,
-    '920' = 9:20, '16:' = 16:00 (asumido), 'de', sesiones multiples por 'y' o '-'.
-    Levanta ValueError si hay digitos que no forman un rango completo."""
+    """Extrae TODAS las sesiones de una celda de horario.
+    Modelo del dato (regla del dominio confirmada por el usuario): los horarios vienen SIEMPRE
+    en pares inicio/fin, a veces 4 valores (dos sesiones en la misma celda); el separador
+    depende del operador que cargo el dato ('a', '-', espacio, nada).
+    Devuelve [(inicio, fin)] en minutos. 0 tokens = dia sin clase. Impares = dato ilegible."""
     s = str(s).lower()
     s = re.sub(r'hs\.?|\bha\b|\bde\b', ' ', s)          # ruido tipico
     s = re.sub(r'(\d)\s*[.,]\s*(\d)', r'\1:\2', s)      # coma/punto decimal -> ':'
-    s = re.sub(r':\s+(\d)', r':\1', s)                    # '17: 00' -> '17:00'
-    s = re.sub(r'(\d)\s*-\s*(\d)', r'\1 a \2', s)        # guion como separador de rango
-    s = re.sub(r'(\s*a\s*){2,}', ' a ', s)                # 'A HS a' -> 'a' doble colapsada
-    pat = r'(\d{1,2}:\d{2}|\d{3,4}|\d{1,2})\s*a\s*(\d{1,2}:\d{2}|\d{3,4}|\d{1,2})'
-    rangos = []
-    pos = 0
-    for m in re.finditer(pat, s):
-        if re.search(r'\d', s[pos:m.start()]):
-            raise ValueError(f'sobran digitos: {s[pos:m.start()]!r} en {s!r}')
-        rangos.append((m.group(1), m.group(2)))
-        pos = m.end()
-    if re.search(r'\d', s[pos:]):
-        raise ValueError(f'sobran digitos al final: {s[pos:]!r} en {s!r}')
-    if not rangos:
-        raise ValueError('sin horario legible')
-    if len(rangos) == 1 and s.count(' a ') == 0:
-        # dos horas sin separador: '12:40 14:40' -> se asume rango (dato sucio, verificable en la planilla)
-        pass
+    s = re.sub(r':\s+(\d)', r':\1', s)                    # '17: 00' -> '17:00' (espacio suelto)
+    s = s.rstrip().rstrip(':')                              # '16:' -> '16' (minutos asumidos 00)
+    toks = re.findall(r'\d{1,2}:\d{2}|\d{3,4}|\d{1,2}', s)
+    if not toks:
+        return []
+    if len(toks) % 2 != 0:
+        raise ValueError(f'horarios impares (deben venir en pares): {toks} en {s!r}')
+    vals = []
+    for x in toks:
+        if ':' in x:
+            h, mm = x.split(':')
+            vals.append((int(h), int(mm)))
+        elif len(x) >= 3:
+            vals.append((int(x[:-2]), int(x[-2:])))
+        else:
+            vals.append((int(x), 0))
     sesiones = []
-    for ini, fin in rangos:
-        vals = []
-        for x in (ini, fin):
-            if ':' in x:
-                h, mm = x.split(':')
-                vals.append((int(h), int(mm)))
-            elif len(x) >= 3:
-                vals.append((int(x[:-2]), int(x[-2:])))
-            else:
-                vals.append((int(x), 0))
-        (h1, m1), (h2, m2) = vals
+    for i in range(0, len(vals), 2):
+        (h1, m1), (h2, m2) = vals[i], vals[i + 1]
         if h2 < h1:
             h2 += 12
         sesiones.append((h1 * 60 + m1, h2 * 60 + m2))
@@ -74,6 +64,7 @@ ws = wb.worksheets[0]
 rows = []
 dudosos = []
 marcados_ilegibles: list[int] = []
+caen0 = []
 n0 = 0
 esc0 = set()
 for r in ws.iter_rows(min_row=2, values_only=True):
@@ -87,6 +78,7 @@ for r in ws.iter_rows(min_row=2, values_only=True):
     esc = m_esc.group(1) if m_esc else ''
     esc0.add(esc)
     ses = []
+    dudoso_curso = False
     for d in range(5):
         c = r[11 + d]
         if c is None or not str(c).strip():
@@ -105,8 +97,14 @@ for r in ws.iter_rows(min_row=2, values_only=True):
                 ilegible = True
         if ilegible:
             marcados_ilegibles.append(int(str(r[0])))
+            dudoso_curso = True
+    if not ses and not dudoso_curso:
+        caen0.append((int(str(r[0])), esc, 'sin horario legible en toda la fila'))
+        continue
     rows.append((int(str(r[0])), esc, str(r[10] or ''), ses))
 print(f'P0-1: {n0} cursos / {len(esc0)} escuelas; dudosos: {dudosos or "ninguno"}')
+for ref, esc, c in caen0:
+    print(f'  {ref} {esc}: {c}')
 print('cursos con horario ilegible (EXCLUIDOS por seguridad):', marcados_ilegibles or 'ninguno')
 
 p2 = []

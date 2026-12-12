@@ -1,49 +1,50 @@
-# IAF — catálogo con reglas nuevas (franjas con ubicación)
+# IAF — DD-Secundatia-2026.xlsx (catálogo completo, sin selección propia)
 
-Reglas: franjas ocupadas **con ubicación** (`horarios_ocupados.md`); contra franja de escuela distinta
-se exige sin solape **y** ≥30 min; empalme en la misma escuela viable; ≥30 min entre sedes;
-MS0007 solo turnos diurnos. Orden: más cursos → menos días → menos NP.
+Reglas vigentes: franjas ocupadas **con ubicación** (`horarios_ocupados.md`); contra franja de escuela
+distinta se exige sin solape **y** ≥30 min de separación; empalme en la misma escuela viable; ≥30 min entre
+sedes; MS0007 solo turnos diurnos; MS0053 excluida permanentemente. Orden: más cursos → menos días → menos NP.
 
 ## Embudo
 ```
-PASO 0  52 cursos
+PASO 0  Archivo original (asignatura IAF)   52 cursos / 35 escuelas
+PASO 1  Limpieza (normalizar horarios)       52 cursos / 35 escuelas   (sin pérdidas)
 PASO 2  Excluir escuelas (regla general)     24 cursos    (−28 cursos)
 PASO 3  Horarios ocupados (con ubicación)     9 cursos    (−15 cursos)
-PASO 4  Selección del usuario                pendiente
+PASO 4  Selección del usuario                pendiente (sin selección aún)
 ```
 
 ## Causa de caída por curso (PASO 2 y 3)
 
 | Ref | Escuela | Causa |
 |---|---|---|
-| 5784 | MS0002 | escuela excluida |
+| 5784 | MS0002 | escuela excluida (regla general) |
 | 5790 | MS0007 | MS0007 solo turnos diurnos (sesion nocturna) |
-| 5792 | MS0015 | escuela excluida |
-| 5795 | MS0023 | escuela excluida |
-| 5799 | MS0028 | escuela excluida |
-| 5800 | MS0028 | escuela excluida |
-| 5801 | MS0028 | escuela excluida |
-| 5803 | MS0033 | escuela excluida |
-| 5804 | MS0033 | escuela excluida |
-| 5806 | MS0036 | escuela excluida |
-| 5807 | MS0036 | escuela excluida |
-| 5808 | MS0036 | escuela excluida |
-| 5810 | MS0040 | escuela excluida |
-| 5816 | MS0053 | escuela excluida |
-| 5817 | MS0053 | escuela excluida |
-| 5818 | MS0054 | escuela excluida |
-| 5819 | MS0056 | escuela excluida |
-| 5820 | MS0064 | escuela excluida |
-| 5821 | MS0065 | escuela excluida |
-| 5822 | MS0065 | escuela excluida |
-| 5824 | MS0071 | escuela excluida |
-| 5825 | MS0073 | escuela excluida |
-| 5828 | MS0080 | escuela excluida |
-| 5829 | MS0080 | escuela excluida |
-| 5830 | MS0082 | escuela excluida |
-| 5831 | MS0082 | escuela excluida |
-| 5832 | MS0084 | escuela excluida |
-| 5833 | MS0084 | escuela excluida |
+| 5792 | MS0015 | escuela excluida (regla general) |
+| 5795 | MS0023 | escuela excluida (regla general) |
+| 5799 | MS0028 | escuela excluida (regla general) |
+| 5800 | MS0028 | escuela excluida (regla general) |
+| 5801 | MS0028 | escuela excluida (regla general) |
+| 5803 | MS0033 | escuela excluida (regla general) |
+| 5804 | MS0033 | escuela excluida (regla general) |
+| 5806 | MS0036 | escuela excluida (regla general) |
+| 5807 | MS0036 | escuela excluida (regla general) |
+| 5808 | MS0036 | escuela excluida (regla general) |
+| 5810 | MS0040 | escuela excluida (regla general) |
+| 5816 | MS0053 | escuela PERMANENTE (MS0053) |
+| 5817 | MS0053 | escuela PERMANENTE (MS0053) |
+| 5818 | MS0054 | escuela excluida (regla general) |
+| 5819 | MS0056 | escuela excluida (regla general) |
+| 5820 | MS0064 | escuela excluida (regla general) |
+| 5821 | MS0065 | escuela excluida (regla general) |
+| 5822 | MS0065 | escuela excluida (regla general) |
+| 5824 | MS0071 | escuela excluida (regla general) |
+| 5825 | MS0073 | escuela excluida (regla general) |
+| 5828 | MS0080 | escuela excluida (regla general) |
+| 5829 | MS0080 | escuela excluida (regla general) |
+| 5830 | MS0082 | escuela excluida (regla general) |
+| 5831 | MS0082 | escuela excluida (regla general) |
+| 5832 | MS0084 | escuela excluida (regla general) |
+| 5833 | MS0084 | escuela excluida (regla general) |
 | 5783 | MS0001 | VIE 17:40-18:30 solapa franja 16:00-18:00@MS0004 |
 | 5785 | MS0003 | MAR 7:15-9:15 deja solo 15' a franja 9:30-12:30@MS0005 (necesita 30') |
 | 5786 | MS0003 | VIE 16:20-18:20 solapa franja 16:00-18:00@MS0004 |
