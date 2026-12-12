@@ -54,6 +54,8 @@ Todos los catálogos y listados generados, en los tres formatos (.md / .xlsx / .
 | `nti_grupos_todos_sin_techo.*` | NTI pasada 3: todos los tamaños SIN techo (63 grupos) |
 | `nti_grupos_sin_3438.*` | NTI: catálogo sin curso 3438 (31 grupos) |
 | `nti_combinaciones_seleccion.*` | **NTI vigente**: selección 3436/3439/3440/3451/3464 → 23 combinaciones ordenadas (más cursos → menos días → menos NP) + referencia de cursos individuales |
+| `iaf_combinaciones.*` | **IAF**: catálogo completo sin selección propia — 9 cursos elegibles, 110 grupos (máximo 5 cursos), ordenados más cursos → menos días → menos NP |
+| `fqa_combinaciones.*` | **FQA**: catálogo completo sin selección propia — 14 cursos elegibles, 817 grupos (máximo 8 cursos), ordenados más cursos → menos días → menos NP |
 
 > Convención: los archivos generados por el análisis (listados y catálogos) se guardan en `salidas/`;
 > la documentación y reglas quedan en la raíz. Próximas salidas seguirán esa estructura.
@@ -78,10 +80,12 @@ PASO 4  Selección del usuario (criterio propio, ej. −3438, −3459)   5 curso
 ## Estado actual (rama `pruebas-nti`)
 
 - **Selección activa del usuario**: cursos 3436, 3439, 3440, 3451, 3464 (excluidos del juego: 3438 y 3459).
-- **Exclusiones de escuelas — REGLA GENERAL acumulativa** (persisten entre asignaturas y sesiones): NTI excluye 14 escuelas (MS0002, MS0023, MS0029, MS0031, MS0036, MS0040, MS0047, MS0053, MS0056, MS0058, MS0065, MS0071, MS0072, MS0083). **MS0007 (Curupaytí 714) vigente en turnos diurnos.** C3Z excluye 0461 por distancia.
+- **Exclusiones de escuelas — REGLA GENERAL acumulativa** (persisten entre asignaturas y sesiones): 29 escuelas (MS0002, MS0008, MS0015, MS0023, MS0028, MS0029, MS0031, MS0033, MS0036, MS0038, MS0040, MS0043, MS0047, MS0053, MS0054, MS0056, MS0058, MS0059, MS0062, MS0064, MS0065, MS0071, MS0072, MS0073, MS0077, MS0080, MS0082, MS0083, MS0084). **MS0007 (Curupaytí 714) vigente en turnos diurnos.** C3Z excluye 0461 por distancia.
 - **Horarios ocupados — REGLA GENERAL para todas las asignaturas** (no solapar, ≥30 min de separación): LUN 8:30-12:30 · MAR 9:30-15:00 · MIE 7:15-10:15 y 17:30-21:30 · JUE 17:30-21:30 · VIE 7:40-10:40 y 16:00-18:00.
 - **Techo de NP diario: retirado** (los tiempos muertos largos son válidos y se informan).
 - **Orden de listados: más cursos → menos días → menos NP semanal.**
+- **IAF (DD-IAF-2026.xlsx)**: embudo 52 cursos/35 escuelas → −26 cursos/16 escuelas (exclusiones generales, ahora 22 escuelas, + MS0007 nocturna) → −17 por franjas ocupadas → **9 cursos elegibles / 8 escuelas** → 110 grupos (máximo 5 cursos; mejor NP de 5 cursos: 220' en 4 días). Sin selección propia del usuario aún.
+- **FQA (DD-FQA-2026.xlsx)**: embudo 97 cursos/48 escuelas → dato corregido 5464 (JUE 9:20-11:20) → −52 cursos/23 escuelas (exclusiones generales, ahora 29 escuelas) → −31 por franjas ocupadas → **14 cursos elegibles / 12 escuelas** → 817 grupos (máximo 8 cursos; mejor NP de 8 cursos: 640' en 5 días). Sin selección propia del usuario aún.
 - Flujo: rama por experimento, commit por avance, el usuario decide merge o descarte.
 
 ## Estado y pendientes
