@@ -15,7 +15,7 @@
 2. **Mayúsculas/direcciones**: irrelevantes, son domicilios de establecimientos. Solo filas con datos.
 3. **Error conocido**: curso 9026, lunes `18:30 A 18:05` → se asume `18:30–19:05` (validado por el usuario).
 4. **Curso con horario partido en una celda**: 9033 = "18:30 a 19:05 y de 21,35 a 22,10" (2 sesiones el mismo día, VIE).
-5. **Cursos 9034 y 9035**: idénticos (VIE 19:50–21:00, 0461). Son 2 cursos distintos pero solo se puede tomar UNO (solapamiento).
+5. **Cursos excluyentes** (ej. 9034 y 9035: idénticos, VIE 19:50–21:00, 0461) — solo uno puede tomarse. Procedimiento confirmado: cada uno puede aparecer en el listado como alternativa (los grupos son menús independientes), pero **ambos juntos nunca forman una combinación válida** — el solape estándar ya lo impide, sin regla extra. Hoy es informativo (0461 está excluida); queda situado para cualquier caso futuro de cursos excluyentes.
 6. **Misma sede, mismo día**: sesiones contiguas permitidas (fin = inicio, sin traslado). Solapamiento prohibido.
 7. **Sedes distintas, mismo día**: mínimo **30 min** de traslado (aproximación uniforme; luego se afinarán tiempos reales por par de sedes). Más tiempo no penaliza.
 8. **Tiempos muertos en la misma sede**: permitidos, sin tope definido aún (pendiente definir máximo aceptable).
