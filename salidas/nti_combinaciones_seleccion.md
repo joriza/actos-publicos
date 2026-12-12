@@ -45,3 +45,18 @@ Excluidos del juego: 3438 y 3459. Reglas: franjas ocupadas con traslado 30 min; 
 | 3440 (0013) | 1 | VIE:0' | 0 | VIE 13:00-15:10(0013) |
 | 3451 (0046) | 1 | JUE:0' | 0 | JUE 12:40-14:40(0046) |
 | 3464 (0074) | 2 | MIER:0' · JUE:0' | 0 | MIER 11:30-12:30(0074) + JUE 11:30-12:30(0074) |
+
+---
+
+## Cursos individuales (referencia)
+
+Los 5 cursos de la seleccion, tomados solos (todos NP=0). Se listan tambien en la seccion
+"Grupos de 1 curso" para tener a la vista cuales son los cursos que se combinan:
+
+| Grupo | Dias | No productivo por dia | No productivo semanal (min) | Sesiones (cronologicas, escuela) |
+|---|---|---|---|---|
+| 3436 (0006) | 1 | LUN:0' | 0 | LUN 19:30-21:20(0006) |
+| 3439 (0013) | 1 | LUN:0' | 0 | LUN 17:20-18:20(0013) |
+| 3440 (0013) | 1 | VIE:0' | 0 | VIE 13:00-15:10(0013) |
+| 3451 (0046) | 1 | JUE:0' | 0 | JUE 12:40-14:40(0046) |
+| 3464 (0074) | 2 | MIER:0' · JUE:0' | 0 | MIER 11:30-12:30(0074) + JUE 11:30-12:30(0074) |
