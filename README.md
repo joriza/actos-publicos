@@ -58,6 +58,23 @@ Todos los catálogos y listados generados, en los tres formatos (.md / .xlsx / .
 > Convención: los archivos generados por el análisis (listados y catálogos) se guardan en `salidas/`;
 > la documentación y reglas quedan en la raíz. Próximas salidas seguirán esa estructura.
 
+## Procedimiento de filtrado (embudo) — ejemplo NTI
+
+El orden del procedimiento para llegar a los cursos elegibles es fijo:
+
+```
+PASO 0  Archivo original                    39 cursos / 27 escuelas
+PASO 1  Limpieza (normalizar horarios)      39 cursos / 27 escuelas   (sin pérdidas)
+PASO 2  Excluir escuelas (regla general)    18 cursos / 13 escuelas   (−21 cursos, 14 escuelas)
+PASO 3  Horarios ocupados (regla general)    7 cursos /  6 escuelas   (−11 cursos)
+PASO 4  Selección del usuario (criterio propio, ej. −3438, −3459)   5 cursos
+```
+
+- Los pasos 2 y 3 son filtros duros automáticos (reglas generales); el paso 4 es decisión del usuario.
+- Luego viene la **combinación**: con los cursos elegibles se generan todos los grupos posibles
+  (de 1 a N cursos), ordenados por **más cursos → menos días → menos tiempo muerto**.
+- Detalle de qué curso cae y por qué en cada paso: ver `salidas/nti_pares_pasada3.md` y `reglas.md`.
+
 ## Estado actual (rama `pruebas-nti`)
 
 - **Selección activa del usuario**: cursos 3436, 3439, 3440, 3451, 3464 (excluidos del juego: 3438 y 3459).
