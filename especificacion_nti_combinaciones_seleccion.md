@@ -9,8 +9,10 @@ Aplica a: `salidas/nti_combinaciones_seleccion.md/.xlsx/.pdf` — commit `cf4140
 - **S2.** Normalización de horarios: separadores `:`, `.`, `,`, `HS`, sin separador; prefijo del día dentro de la celda removido y validado contra la columna (3455); horas sin minutos → `:00` (3442); espacios faltantes ("A14,40", "A20:10"); puntos finales colgantes; una celda puede contener varias franjas unidas por "y/de".
 - **S3.** Corrección puntual heredada de C3Z: curso 9026 lunes `18:30-18:05` → `18:30-19:05` (aplica si el curso está en juego).
 
-## 2. Exclusiones acumuladas
-- **S4.** Escuelas excluidas por distancia (14): MS0002, MS0023, MS0029, MS0031, MS0036, MS0040, MS0047, MS0053, MS0056, MS0058, MS0065, MS0071, MS0072, MS0083.
+## 2. Exclusiones acumuladas — REGLA GENERAL
+Las exclusiones de escuelas son generales y acumulativas: persisten entre asignaturas, análisis y sesiones,
+así como los horarios ocupados. Los cursos excluidos y los días activos son propios de cada selección/fecha.
+- **S4.** Escuelas excluidas por distancia — regla general acumulativa (14, para NTI): MS0002, MS0023, MS0029, MS0031, MS0036, MS0040, MS0047, MS0053, MS0056, MS0058, MS0065, MS0071, MS0072, MS0083.
 - **S5.** **MS0007 (Curupaytí 714) queda VIGENTE** en turnos diurnos (decisión del usuario). Si aparecen turnos nocturnos en esa escuela, se excluye.
 - **S6.** Cursos excluidos por el usuario para esta selección: **3438 y 3459**.
 - **S7.** Restricciones de días: NINGUNA (todos los días activos). Las restricciones de días/horarios se reinician al cambiar de archivo origen; las de escuelas persisten.
