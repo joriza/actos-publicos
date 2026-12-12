@@ -1,0 +1,69 @@
+# Reglas y estado del análisis — DD-c3z-2026.xlsx
+
+Última actualización: cierre de sesión (retomar desde acá).
+
+## Contexto
+- Archivo: `DD-c3z-2026.xlsx` (hoja "Hoja1"), 24 filas con datos, 8 escuelas, zona (C3Z).
+- Cada fila = UN CURSO (oferta laboral docente). Una fila con 2 días = 2 sesiones semanales.
+- La selección de ofertas se hace por turno y no se conoce de antemano cómo se desarrollará:
+  se necesita agrupar cursos para ir la MENOR cantidad de veces a los establecimientos.
+- Al elegir, un curso de una combinación puede estar ya tomado y el otro no: las combinaciones
+  son menús independientes, no paquetes obligatorios.
+
+## Reglas de factibilidad (conformadas)
+1. **Formato de horarios inconsistente**: asumir lo razonable al normalizar (`:`, `.`, `,`, `HS`, sin separador). Confirmado OK.
+2. **Mayúsculas/direcciones**: irrelevantes, son domicilios de establecimientos. Solo filas con datos.
+3. **Error conocido**: curso 9026, lunes `18:30 A 18:05` → se asume `18:30–19:05` (validado por el usuario).
+4. **Curso con horario partido en una celda**: 9033 = "18:30 a 19:05 y de 21,35 a 22,10" (2 sesiones el mismo día, VIE).
+5. **Cursos 9034 y 9035**: idénticos (VIE 19:50–21:00, 0461). Son 2 cursos distintos pero solo se puede tomar UNO (solapamiento).
+6. **Misma sede, mismo día**: sesiones contiguas permitidas (fin = inicio, sin traslado). Solapamiento prohibido.
+7. **Sedes distintas, mismo día**: mínimo **30 min** de traslado (aproximación uniforme; luego se afinarán tiempos reales por par de sedes). Más tiempo no penaliza.
+8. **Tiempos muertos en la misma sede**: permitidos, sin tope definido aún (pendiente definir máximo aceptable).
+9. **Escuela 0465** (cursos 9037–9040, "POSIBLE CIERRE"): comodín, usar SOLO en última instancia, si completa alguna pareja.
+10. **Escuela 0461** (cursos 9033, 9034, 9035): **EXCLUIDA** — es la que más lejos queda.
+11. **MIÉRCOLES ACTIVO** (fue excluido y se reactivó): los grupos pueden incluir sesiones de miércoles; el patrón preferido del usuario son grupos tipo 9022+9042+9043+9044 que abarcan varios días, incluido el miércoles.
+12. Todos los cursos tienen el mismo peso (aún).
+
+## Objetivo de agrupamiento
+- Combinaciones de 2 o más cursos que **minimicen días y traslados**.
+- No hay orden de selección: es un AGRUPAMIENTO minimizando tiempos de traslado, tiempos muertos y respetando el mínimo entre sedes.
+- Ranking usado: días → traslados → minutos muertos.
+
+## Datos por curso (sin 0461; 21 cursos)
+- 0456 (9022–9027), 0458 (9029, 9030), 0465 (9037–9040): 2 sesiones/semana de 35'.
+- 0460 (9031, 9032): 1 sesión/semana de 75'.
+- 0464 (9036): 1 sesión/semana de 70'.
+- 0466 (9041–9044), 0467 (9045, 9046): 2 sesiones/semana de 40'.
+- Duración por sesión: dato informativo, aún SIN ponderar en el ranking.
+
+## Hallazgos clave
+- Máximo teórico de cursos simultáneos (con 0461): 7.
+- Sin 0461: los grupos grandes pasan por el bloque 0456 (9022+9023+9026+9027), que fija ~240' de muertos semanales (50'+35' LUN + 155' MAR).
+- Ruta alternativa sin el "muro" del martes: usar 9025 (LUN+MIER) como puente → 6-7 cursos con ~175' no productivos.
+- Clústeres naturales: LUN+JUE (0456 ↔ 0466) y MIER+VIE (0460/0464/0458).
+- Grandes generadores de muertos: MAR 0456 (155'), LUN 0456 (120'), interno de 9033 (150', excluido).
+
+## Formato de presentacion (estandar fijado)
+- Tabla tipo cuadro (ver `ejemplo_formato_cuadro.md`): Grupo | Dias | Costos por dia | No productivo | Sesiones.
+- Columna "Sesiones": TODAS las sesiones del grupo en orden cronologico (por dia de la semana y, a igual dia, por horario), formato `LUN 18:30-19:05(0456)` con el **codigo resumido de ESCUELA** entre parentesis (no el codigo de curso).
+- Costos por dia: `X'm` = minutos muertos en sede, `Y't` = traslados (30 min c/u), `0` = dia limpio.
+- No productivo = muertos + traslados x 30, por semana.
+- Orden de listados: menor cantidad de dias involucrados, luego menor tiempo no productivo.
+
+## Archivos generados
+- `combinaciones_final.md` — informe consolidado: criterios, tabla de cursos, top 10 por tamaño (2 a 7) con detalle horario y costos por día, cuadro destacado de referencia.
+- `agrupamientos_sin_0461.md` — catálogo de grupos 2-7 con costos por día (m = muertos, t = traslados ×30').
+- `agrupamientos_sin_0461_sin_miercoles.md` — catálogo intermedio (15 cursos, miércoles fuera; superado).
+- `agrupamientos_con_miercoles.md` — catálogo VIGENTE: 21 cursos, miércoles activo, columna "Miércoles" marcando [M] los grupos con sesión ese día, más top de grupos con miércoles por tamaño.
+- `pares_todos_ordenados.md` — los 140 pares (21 cursos, con miercoles) ordenados por dias y NP.
+- `pares_sin_mier_jue.md` — VIGENTE: 14 pares del escenario sin miercoles/jueves, con sesiones cronologicas y escuela entre parentesis.
+- `ejemplo_formato_cuadro.md` — plantilla del formato de tabla preferido por el usuario.
+- `agrupamientos.md` — catálogo completo ANTERIOR (incluye 0461; quedó superado).
+- `combinaciones.md` — catálogo completo ANTERIOR (pares/tríos/cuartetos por compacidad; superado).
+
+## Pendientes (para retomar)
+1. Definir tope de minutos muertos aceptables (por día y/o semanal) y podar catálogos.
+2. Ponderar por duración de sesión (hoy es dato, no ranking). Métrica candidata: cursada por minuto no productivo.
+3. Tiempos reales de traslado por par de sedes (hoy: 30 min uniforme) — recuperaría cadenas hoy descartadas (ej. 9032+9036 el miércoles, espalda con espalda entre 0460 y 0464).
+4. Geografía real de las sedes para ordenar dentro de cada día.
+5. Índice por curso (curso → sus mejores combinaciones) para consulta en vivo durante la toma.
