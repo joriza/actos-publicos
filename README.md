@@ -27,18 +27,31 @@ traslados y tiempos muertos, para poder decidir en vivo sobre el catálogo.
 
 ## Archivos
 
+### Documentación y reglas (raíz)
+
 | Archivo | Contenido |
 |---|---|
 | `reglas.md` | Reglas completas del análisis, hallazgos clave y pendientes |
-| `especificacion_listado_pares_sin_mier_jue.md` | Especificación detallada (22 reglas, S1-S22) del listado vigente |
-| `pares_sin_mier_jue.md` / `.xlsx` / `.pdf` | Escenario vigente: todos los pares sin miércoles ni jueves (14 pares), en tres formatos |
-| `pares_todos_ordenados.md` | Los 140 pares con la semana completa |
-| `agrupamientos_con_miercoles.md` | Grupos de 2 a 7 cursos con miércoles activo |
-| `agrupamientos_sin_0461.md` | Grupos de 2 a 7 cursos (0461 fuera) |
-| `agrupamientos_sin_0461_sin_miercoles.md` | Escenario intermedio (superado) |
-| `agrupamientos.md`, `combinaciones.md`, `combinaciones_final.md` | Catálogos anteriores (referencia histórica) |
+| `especificacion_listado_pares_sin_mier_jue.md` | Especificación detallada (22 reglas, S1-S22) del listado de C3Z |
 | `ejemplo_formato_cuadro.md` | Plantilla del formato de tabla preferido |
-| `DD-c3z-2026.xlsx` | Planilla fuente (no modificar) |
+| `DD-c3z-2026.xlsx`, `DD-NTI-2026.xlsx` | Planillas fuente (no modificar) |
+
+### Salidas de análisis (carpeta `salidas/`)
+
+Todos los catálogos y listados generados, en los tres formatos (.md / .xlsx / .pdf) cuando corresponde:
+
+| Archivo (en `salidas/`) | Contenido |
+|---|---|
+| `pares_sin_mier_jue.*` | Escenario vigente C3Z: pares sin miércoles ni jueves (14 pares) |
+| `pares_todos_ordenados.md` | Los 140 pares de C3Z con la semana completa |
+| `agrupamientos_*.md`, `combinaciones*.md` | Catálogos históricos de C3Z (referencia) |
+| `nti_pares_pasada1.*` | NTI pasada 1: dataset limpio + 628 pares (semana completa) |
+| `nti_pares_pasada2.*` | NTI pasada 2: 18 cursos, 13 escuelas, 139 pares |
+| `nti_trios_pasada2.*` | NTI pasada 2: 609 tríos |
+| `nti_cuartetos_pasada2.*` | NTI pasada 2: 574 cuartetos con techo NP 180 min/día |
+
+> Convención: los archivos generados por el análisis (listados y catálogos) se guardan en `salidas/`;
+> la documentación y reglas quedan en la raíz. Próximas salidas seguirán esa estructura.
 
 ## Estado y pendientes
 
