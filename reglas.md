@@ -61,14 +61,19 @@
 - `combinaciones.md` — catálogo completo ANTERIOR (pares/tríos/cuartetos por compacidad; superado).
 
 ## Horarios ocupados (GENERALES — todas las asignaturas)
-Aplican a CUALQUIER análisis (C3Z, NTI, IAF o futuros), no solo a NTI. Se tratan como bloques fijos
-que requieren traslado: una sesión de curso no puede solaparse con ellos y debe dejar ≥ 30 min de
-separación. El usuario los ajusta cuando cambian sus compromisos:
-- Lunes 8:30-12:30
-- Martes 9:30-15:00
-- Miércoles 7:15-10:15 y 17:30-21:30
-- Jueves 17:30-21:30
-- Viernes 7:40-10:40 y 16:00-18:00
+Aplican a CUALQUIER análisis (C3Z, NTI, IAF, Secundaria o futuros). Viven en `horarios_ocupados.md`,
+que es la fuente: bloques con día, horario y **escuela donde está el docente** (suelen cambiar poco; el
+usuario los ajusta ahí y los análisis se regeneran bajo pedido).
+
+Regla de factibilidad (confirmada):
+- El **solape estricto es excluyente** entre sesiones de cursada, y entre una sesión y una franja ocupada
+  **de escuela distinta** (implicaría estar en dos lugares a la vez).
+- **Misma escuela**: terminar justo cuando empieza la franja, o empezar justo cuando termina, es viable
+  (empalme en sede, sin traslado) — igual que el empalme permitido entre dos cursos de la misma sede.
+- **Escuelas distintas**: exigir gap ≥ 30 min. **Solo el traslado es relajable** (aproximación uniforme
+  de 30 min; luego tiempos reales por par de sedes). El solape de tiempos ocupados nunca se relaja.
+- Los traslados entre las propias franjas del docente también suponen ≤ 30 min (confirmado: MAR
+  MS0005 12:30 → MT0003 13:00).
 
 ## Pendientes (para retomar)
 1. ~~Definir tope de minutos muertos aceptables~~ — el techo de 180 min/día fue RETIRADO por el usuario; los tiempos muertos largos son válidos y se informan.
