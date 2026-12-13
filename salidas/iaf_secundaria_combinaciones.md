@@ -1,4 +1,4 @@
-# IAF — DD-Secundatia-2026.xlsx (catálogo completo, sin selección propia)
+# IAF — DD-Secundaria-2026.xlsx (catálogo completo, sin selección propia)
 
 Reglas vigentes: franjas ocupadas **con ubicación** (`horarios_ocupados.md`); contra franja de escuela
 distinta se exige sin solape **y** ≥30 min de separación; empalme en la misma escuela viable; ≥30 min entre
@@ -8,8 +8,8 @@ sedes; MS0007 solo turnos diurnos; MS0053 excluida permanentemente. Orden: más 
 ```
 PASO 0  Archivo original (asignatura IAF)   52 cursos / 35 escuelas
 PASO 1  Limpieza (normalizar horarios)       52 cursos / 35 escuelas   (sin pérdidas)
-PASO 2  Excluir escuelas (regla general)     24 cursos    (−28 cursos)
-PASO 3  Horarios ocupados (con ubicación)     9 cursos    (−15 cursos)
+PASO 2  Excluir escuelas (regla general)     23 cursos    (−29 cursos)
+PASO 3  Horarios ocupados (con ubicación)     23 cursos    (−14 cursos)
 PASO 4  Selección del usuario                pendiente (sin selección aún)
 ```
 
@@ -24,6 +24,7 @@ PASO 4  Selección del usuario                pendiente (sin selección aún)
 | 5799 | MS0028 | escuela excluida (regla general) |
 | 5800 | MS0028 | escuela excluida (regla general) |
 | 5801 | MS0028 | escuela excluida (regla general) |
+| 5802 | MS0032 | escuela excluida (regla general) |
 | 5803 | MS0033 | escuela excluida (regla general) |
 | 5804 | MS0033 | escuela excluida (regla general) |
 | 5806 | MS0036 | escuela excluida (regla general) |
@@ -53,7 +54,6 @@ PASO 4  Selección del usuario                pendiente (sin selección aún)
 | 5793 | MS0019 | LUN 7:30-9:40 solapa franja 8:30-12:30@MS0005 |
 | 5796 | MS0024 | MIE 16:50-17:50 solapa franja 17:30-21:30@MT0003 |
 | 5798 | MS0025 | MIE 7:10-9:10 solapa franja 7:15-10:15@MS0009 |
-| 5802 | MS0032 | MIE 9:30-10:30 solapa franja 7:15-10:15@MS0009 |
 | 5805 | MS0035 | JUE 16:45-17:45 solapa franja 17:30-21:30@MT0003 |
 | 5809 | MS0037 | MAR 13:50-14:50 solapa franja 13:00-15:00@MT0003 |
 | 5811 | MS0041 | LUN 9:40-10:40 solapa franja 8:30-12:30@MS0005 |
