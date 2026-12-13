@@ -3,7 +3,7 @@ Fusiona los archivos origen DD-*-2026.xlsx en un solo Excel limpio y normalizado
 una fila por vacante, campo Rama (Adultos / Secundaria), horarios normalizados
 a 'HH:MM-HH:MM' por dia y estado calculado (cubierta, cierre de curso, ilegible...).
 Orden por Referencia creciente; los ids de cada rama no se repiten.
-Uso: python -X utf8 herramientas/consolidar.py
+Uso: python -X utf8 herramientas/consolidar.py   (lee los origenes de entradas/)
 """
 import os
 import re
@@ -17,11 +17,12 @@ from openpyxl.styles import Alignment, Font, PatternFill
 # convencion del proyecto: comentarios y salidas en espanol
 
 # (archivo origen, rama). A futuro: agregar la tupla nueva y nada mas.
+# Los origenes viven en entradas/.
 ORIGENES = [
-    ('DD-Secundaria-2026.xlsx', 'Secundaria'),
-    ('DD-Adultos-2026.xlsx', 'Adultos'),
+    ('entradas/DD-Secundaria-2026.xlsx', 'Secundaria'),
+    ('entradas/DD-Adultos-2026.xlsx', 'Adultos'),
 ]
-SALIDA = os.path.join('salidas', 'DD-consolidado-2026.xlsx')
+SALIDA = os.path.join('entradas', 'DD-consolidado-2026.xlsx')   # entrada comun/cache de ejecuciones
 DIAS = ['Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes']
 
 
@@ -219,7 +220,12 @@ def main():
             ws.column_dimensions[oxl_utils.get_column_letter(i)].width = 26
         ws.cell(row=1, column=i).alignment = Alignment(wrap_text=True)
 
-    os.makedirs(os.path.dirname(SALIDA), exist_ok=True)
+    d = os.path.dirname(SALIDA)
+    if d:
+        try:
+            os.makedirs(d, exist_ok=True)
+        except OSError as e:
+            sys.exit(f'no pude crear el directorio de salida {d!r}: {e}')
     wb.save(SALIDA)
     print(f'consolidado: {len(todas)} vacantes -> {SALIDA}')
     print('estados:', ', '.join(f'{k}: {sum(1 for x in todas if x["Estado"] == k)}'

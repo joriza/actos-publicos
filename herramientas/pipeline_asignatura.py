@@ -14,11 +14,11 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 # convencion del proyecto: comentarios y salidas en espanol
 
 CODE = sys.argv[1] if len(sys.argv) > 1 else 'MTM'
-ARCHIVO = sys.argv[2] if len(sys.argv) > 2 else 'DD-Secundaria-2026.xlsx'
+ARCHIVO = sys.argv[2] if len(sys.argv) > 2 else 'entradas/DD-Secundaria-2026.xlsx'
 # tag de salida: 'secundaria' para el origen historico; para otro origen se deriva del nombre
-# del archivo (DD-Adultos-2026.xlsx -> 'adultos'). Las reglas propias de cada analisis se
+# del archivo (entradas/DD-Adultos-2026.xlsx -> 'adultos'). Acepta rutas con directorio.
 # reinician al cambiar de archivo origen; las generales (franjas, exclusiones acumulativas) siguen aplicando.
-TAG = 'secundaria' if ARCHIVO == 'DD-Secundaria-2026.xlsx' else re.sub(r'^DD-|-2026\.xlsx$', '', ARCHIVO).lower()
+TAG = 'secundaria' if os.path.basename(ARCHIVO) == 'DD-Secundaria-2026.xlsx' else re.sub(r'^DD-|-2026\.xlsx$', '', os.path.basename(ARCHIVO)).lower()
 # validacion temprana: un argumento fuera del formato esperado (con directorio, otro sufijo o
 # mayusculas) produciria un tag invalido y fallaria a mitad de corrida, con salidas parciales
 if not re.fullmatch(r'[a-z0-9_-]+', TAG):

@@ -96,7 +96,7 @@ Regla de factibilidad (confirmada):
 
 ## Consolidado de vacantes (REGLA GENERAL, 2026-12-13)
 - `herramientas/consolidar.py` fusiona TODOS los archivos origen DD-*-2026.xlsx en
-  `salidas/DD-consolidado-2026.xlsx`: una fila por vacante, campo **Rama** (Secundaria / Adultos),
+  `entradas/DD-consolidado-2026.xlsx`: una fila por vacante, campo **Rama** (Secundaria / Adultos),
   horarios normalizados a `HH:MM-HH:MM` por día, estado calculado (Disponible / Cubierta (roja) /
   Cierre de curso / Horario ilegible / Sin horario), orden por Referencia creciente sin ids
   repetidos (hoy Secundaria 3100-5999 y Adultos 9000-9317, sin colisiones).
@@ -107,8 +107,8 @@ Regla de factibilidad (confirmada):
   misma asignatura de otra rama se realiza otro día por separado. Nunca mezclar vacantes de
   ambas ramas en un mismo análisis.
 
-- **Ubicacion y rol del consolidado (2026-12-13)**: `DD-consolidado-2026.xlsx` vive en la **raiz**
-  del repo (no en salidas/). Es el archivo de entrada comun a todas las ejecuciones: los proximos
+- **Ubicacion y rol del consolidado (2026-12-13; aclaracion posterior)**: `DD-consolidado-2026.xlsx`
+  vive en **entradas/** junto a los archivos origen DD-*-2026.xlsx. Es el archivo de entrada comun a todas las ejecuciones: los proximos
   procesos (pipeline, analisis por asignatura) toman datos de ALLI, salvo pedido explicito del
   usuario de usar otro origen. Funciona como cache compartida: regenerarlo con
   `python -X utf8 herramientas/consolidar.py` cuando cambien los archivos DD-* origen.
