@@ -18,6 +18,10 @@ ARCHIVO = sys.argv[2] if len(sys.argv) > 2 else 'DD-Secundaria-2026.xlsx'
 # del archivo (DD-Adultos-2026.xlsx -> 'adultos'). Las reglas propias de cada analisis se
 # reinician al cambiar de archivo origen; las generales (franjas, exclusiones acumulativas) siguen aplicando.
 TAG = 'secundaria' if ARCHIVO == 'DD-Secundaria-2026.xlsx' else re.sub(r'^DD-|-2026\.xlsx$', '', ARCHIVO).lower()
+# validacion temprana: un argumento fuera del formato esperado (con directorio, otro sufijo o
+# mayusculas) produciria un tag invalido y fallaria a mitad de corrida, con salidas parciales
+if not re.fullmatch(r'[a-z0-9_-]+', TAG):
+    sys.exit(f"nombre de origen no soportado: {ARCHIVO!r} (se espera DD-<tag>-<anio>.xlsx)")
 
 EXCL = {'MS0002','MS0008','MS0015','MS0023','MS0027','MS0028','MS0029','MS0031','MS0032','MS0033','MS0036','MS0038','MS0040','MS0043','MS0047','MS0050','MS0053','MS0054','MS0056','MS0058','MS0059','MS0062','MS0064','MS0065','MS0071','MS0072','MS0073','MS0077','MS0080','MS0081','MS0082','MS0083','MS0084',
         'DM0461'}  # C3Z/Adultos: escuela excluida por distancia (misma fisica que el 0461 del analisis original; reconfirmada por el usuario 2026-12-13)
@@ -122,6 +126,19 @@ for fila_i, r in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
         if ilegible:
             marcados_ilegibles.append(int(str(r[0])))
             dudoso_curso = True
+    # correcciones de dato confirmadas por el usuario (ver CORRECCIONES): se aplican durante el
+    # parseo para que tambien rescaten filas TOTALMENTE ilegibles (que de otro modo caerian en
+    # caen0 sin llegar nunca al mecanismo de correccion, sin aviso ni rescue)
+    if int(str(r[0])) in CORRECCIONES:
+        ref_c = int(str(r[0]))
+        ses = [(d, a, b) for d, a, b in ses if d not in CORRECCIONES[ref_c]]
+        for d_c, rangos in CORRECCIONES[ref_c].items():
+            ses += [(d_c, a, b) for a, b in rangos]
+        ses.sort()
+        if ref_c in marcados_ilegibles:
+            marcados_ilegibles.remove(ref_c)
+        print(f'correccion de dato aplicada (confirmada por el usuario 2026-12-13): ref {ref_c}',
+              '->', ', '.join(f"{DIAS[d]} {f(a)}-{f(b)}" for d, a, b in ses))
     if not ses and not dudoso_curso:
         caen0.append((int(str(r[0])), esc, 'sin horario legible en toda la fila'))
         continue
@@ -141,19 +158,6 @@ for fila_i, r in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
         caen0.append((int(str(r[0])), esc, f'cierre de curso ({docente})'))
         continue
     rows.append((int(str(r[0])), esc, str(r[10] or ''), ses))
-
-# correcciones de dato confirmadas por el usuario (ver CORRECCIONES): reemplazan solo el dia indicado
-for _i, (ref, esc, turno, ses) in enumerate(rows):
-    if ref in CORRECCIONES:
-        _nueva = [(d, a, b) for d, a, b in ses if d not in CORRECCIONES[ref]]
-        for _d, _rangos in CORRECCIONES[ref].items():
-            _nueva += [(_d, a, b) for a, b in _rangos]
-        rows[_i] = (ref, esc, turno, sorted(_nueva))
-        # la correccion confirmada reemplaza el dato ilegible del crudo: deja de excluir por seguridad
-        if ref in marcados_ilegibles:
-            marcados_ilegibles.remove(ref)
-        print(f'correccion de dato aplicada (confirmada por el usuario 2026-12-13): ref {ref}',
-              '->', ', '.join(f"{DIAS[d]} {f(a)}-{f(b)}" for d, a, b in sorted(_nueva)))
 print(f'P0-1: {n0} cursos / {len(esc0)} escuelas; dudosos: {dudosos or "ninguno"}')
 for ref, esc, c in caen0:
     print(f'  {ref} {esc}: {c}')

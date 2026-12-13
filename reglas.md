@@ -91,5 +91,5 @@ Regla de factibilidad (confirmada):
 4. Geografía real de las sedes para ordenar dentro de cada día.
 5. Índice por curso (curso → sus mejores combinaciones) para consulta en vivo.
 6. Horarios ocupados: ver sección propia arriba — REGLA GENERAL para todas las asignaturas; el usuario los ajustará según cambien sus compromisos.
-7. Escuelas lejanas: se acumulan a medida que el usuario las detecta — REGLA GENERAL acumulativa, 33 escuelas:
+7. Escuelas lejanas: se acumulan a medida que el usuario las detecta — REGLA GENERAL acumulativa, 34 escuelas (33 MS/MT + DM0461 de Adultos):
    - Lista completa: MS0002, MS0008, MS0015, MS0023, MS0027, MS0028, MS0029, MS0031, MS0032, MS0033, MS0036, MS0038, MS0040, MS0043, MS0047, MS0050, MS0053, MS0054, MS0056, MS0058, MS0059, MS0062, MS0064, MS0065, MS0071, MS0072, MS0073, MS0077, MS0080, MS0081, MS0082, MS0083, MS0084 (MS0007 vigente en turnos diurnos; agregadas por el usuario: MS0027, MS0050, MS0032, MS0081) + **DM0461** (Adultos, excluida por distancia; misma escuela física que el 0461 excluido en el análisis C3Z original — reconfirmada por el usuario 2026-12-13).
