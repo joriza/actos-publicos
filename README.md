@@ -40,6 +40,10 @@ paquetes obligatorios.
 9. Los escenarios de **días activos/inactivos son conmutables**: se regeneran bajo pedido.
 10. **Seguridad de datos**: un curso con celda de horario ilegible queda **excluido con causa
     visible** — nunca entra a un catálogo con horario parcial o asumido sin marcar.
+11. **Ramas excluyentes**: el consolidado marca cada vacante con su **Rama** (Secundaria / Adultos).
+    Una asignatura (PID) puede existir en más de una rama (hoy: CCS): al evaluar, el usuario indica
+    **para cuál rama** — la misma asignatura de otra rama se realiza otro día por separado; nunca
+    se mezclan vacantes de ambas ramas en un mismo análisis.
 
 ## El embudo (igual para toda asignatura)
 
@@ -57,20 +61,28 @@ Ejemplo real (NTI sobre `DD-Secundatia-2026.xlsx`): 39 cursos → 16 (escuelas) 
 
 ## Herramientas
 
-`herramientas/pipeline_asignatura.py` automatiza el embudo por asignatura sobre el **crudo**
-`DD-Secundaria-2026.xlsx` tal como llega (formato de entrada definitivo; la versión previa
-limpiada a mano queda como referencia en `DD-Secundaria-2026-ant.xlsx`):
+`herramientas/consolidar.py` fusiona los orígenes de `entradas/` en el **consolidado**
+`entradas/DD-consolidado-2026.xlsx`: una fila por vacante, campo **Rama**, horarios normalizados
+(`HH:MM-HH:MM` por día), estado calculado (Disponible / Cubierta (roja) / Cierre de curso /
+Horario ilegible / Sin horario), orden por Referencia creciente sin ids repetidos. Es el **archivo
+de entrada común** a las ejecuciones (funciona como caché compartida): los procesos toman datos de
+ahí salvo pedido explícito de otro origen. Regenerar con `python -X utf8 herramientas/consolidar.py`
+cuando cambien los `DD-*` de `entradas/`.
+
+`herramientas/pipeline_asignatura.py` automatiza el embudo por asignatura sobre un origen de
+`entradas/` (acepta rutas con directorio; el default es `entradas/DD-Secundaria-2026.xlsx`):
 
 ```
-python herramientas/pipeline_asignatura.py <CODIGO>    # ej. MTM
+python herramientas/pipeline_asignatura.py <CODIGO> [ARCHIVO]    # ej. MTM; IAF entradas/DD-IAF-2026.xlsx
 ```
 
-Genera `salidas/<codigo>_secundaria_combinaciones.md/.xlsx` con: embudo, causa de caída por
+Genera `salidas/<codigo>_<tag>_combinaciones.md/.xlsx` con: embudo, causa de caída por
 curso, tabla de elegibles y catálogo completo de combinaciones.
 
 **Consulta en vivo (PASO 4)**: en cada corrida el pipeline genera
-`salidas/<codigo>_secundaria_combinaciones_vivo.xlsx`: una sola hoja con los cursos elegibles
-arriba (columna **"Tomado"** para marcar con cualquier caracter los cursos llevados por otros)
+`salidas/<codigo>_<tag>_combinaciones_vivo.xlsx`: una sola hoja con los cursos elegibles
+arriba (columna **"Tomado"** para marcar con cualquier caracter los cursos llevados por otros,
+y columna **"Dirección"** como recordatorio de la escuela de cada curso)
 y todas las combinaciones abajo con una **columna de estado** calculada con funciones nativas
 de planilla (SUMPRODUCT+FIND, sin macros ni autofiltro): muestra `TOMADO` en cada grupo que
 incluye un curso marcado. Las marcas se conservan entre corridas y alimentan los catálogos
@@ -98,7 +110,19 @@ tolera los formatos que deja cada operador de carga (`hs` pegado, coma/punto dec
 | `ejemplo_formato_cuadro.md` | Plantilla del formato de tabla |
 | `especificacion_listado_pares_sin_mier_jue.md` | Especificación C3Z (S1-S22) |
 | `especificacion_nti_combinaciones_seleccion.md` | Especificación NTI con selección (S1-S25) |
-| `DD-*.xlsx` | Planillas fuente (**no modificar**) |
+
+### `entradas/` (datos de entrada — no modificar)
+
+| Archivo | Contenido |
+|---|---|
+| `DD-Secundaria-2026.xlsx` | Origen Secundaria (multi-asignatura, reglas vigentes) |
+| `DD-Adultos-2026.xlsx` | Origen Adultos |
+| `DD-IAF-2026.xlsx`, `DD-NTI-2026.xlsx`, `DD-c3z-2026.xlsx`, `DD-FQA-2026.xlsx` (en `salidas/`) | Orígenes de una asignatura (etapa vieja) |
+| `DD-Secundaria-2026-ant.xlsx` | Versión limpiada a mano, superada (referencia histórica) |
+| `DD-consolidado-2026.xlsx` | **Consolidado**: fusión de los orígenes con campo Rama; entrada común/caché — regenerar con `consolidar.py` |
+
+Las correcciones de dato confirmadas viven en `herramientas/correcciones.py` (fuente única,
+compartida por pipeline y consolidador).
 
 ### `salidas/` (todo lo generado)
 
@@ -167,6 +191,7 @@ asignatura: `salidas/cursos_por_asignatura.xlsx`.
 ## Flujo de trabajo
 
 1. Leer `reglas.md` y `horarios_ocupados.md` (si cambió la ocupación, actualizarla primero).
-2. Elegir asignatura y correr `python herramientas/pipeline_asignatura.py <CODIGO>`.
-3. Rama por experimento, commit por avance; el usuario decide merge o descarte.
-4. Si hay selección del usuario (PASO 4), regenerar el catálogo filtrado.
+2. Si cambiaron los `DD-*` de `entradas/`, regenerar el consolidado (`consolidar.py`).
+3. Elegir asignatura y correr `python herramientas/pipeline_asignatura.py <CODIGO>`.
+4. Rama por experimento, commit por avance; el usuario decide merge o descarte.
+5. Si hay selección del usuario (PASO 4), regenerar el catálogo filtrado.
