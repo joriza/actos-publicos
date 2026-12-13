@@ -10,6 +10,7 @@ import re
 import sys
 
 import openpyxl
+from correcciones import CORRECCIONES
 from openpyxl import utils as oxl_utils
 from openpyxl.styles import Alignment, Font, PatternFill
 
@@ -22,11 +23,6 @@ ORIGENES = [
 ]
 SALIDA = os.path.join('salidas', 'DD-consolidado-2026.xlsx')
 DIAS = ['Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes']
-
-# correcciones de dato confirmadas por el usuario (2026-12-13), en minutos:
-# el crudo trae 9026 LUN '18:30 A 18:05' (fin anterior al inicio, ilegible).
-# Deben mantenerse sincronizadas con CORRECCIONES de pipeline_asignatura.py.
-CORRECCIONES = {9026: {0: [(1110, 1145)]}}  # Adultos: LUN 18:30-19:05
 
 
 def hm_celdas(s):
@@ -91,7 +87,10 @@ def cargar(archivo, rama):
         if row[0] is not None and str(row[0]).strip().lower().startswith('referencia'):
             fila_header = i
             break
-    assert fila_header, f'{archivo}: no encontre la fila de encabezado Referencia'
+    if fila_header is None:
+        sys.exit(f'{archivo}: no encontre la fila de encabezado Referencia')
+    if not fila_header:
+        sys.exit('no encontre la fila de encabezado Referencia')
 
     filas = []
     vistos = set()

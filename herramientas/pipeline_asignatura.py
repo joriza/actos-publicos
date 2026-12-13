@@ -8,6 +8,7 @@ import re
 import sys
 
 import openpyxl
+from correcciones import CORRECCIONES
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
 # convencion del proyecto: comentarios y salidas en espanol
@@ -26,9 +27,8 @@ if not re.fullmatch(r'[a-z0-9_-]+', TAG):
 EXCL = {'MS0002','MS0008','MS0015','MS0023','MS0027','MS0028','MS0029','MS0031','MS0032','MS0033','MS0036','MS0038','MS0040','MS0043','MS0047','MS0050','MS0053','MS0054','MS0056','MS0058','MS0059','MS0062','MS0064','MS0065','MS0071','MS0072','MS0073','MS0077','MS0080','MS0081','MS0082','MS0083','MS0084',
         'DM0461'}  # C3Z/Adultos: escuela excluida por distancia (misma fisica que el 0461 del analisis original; reconfirmada por el usuario 2026-12-13)
 
-# Correccion de dato confirmada por el usuario (2026-12-13): el crudo trae 9026 LUN '18:30 A 18:05'
-# (fin anterior al inicio, ilegible); correccion vigente desde el analisis C3Z original: LUN 18:30-19:05.
-CORRECCIONES = {9026: {0: [(1110, 1145)]}}
+# correcciones de dato confirmadas por el usuario (2026-12-13): fuente unica en correcciones.py,
+# compartida con consolidar.py para que el consolidado y el pipeline nunca diverjan
 FR = {0:[(510,750,'MS0005')],1:[(570,750,'MS0005'),(780,900,'MT0003')],
       2:[(435,615,'MS0009'),(1050,1290,'MT0003')],3:[(1050,1290,'MT0003')],
       4:[(460,640,'MS0005'),(960,1080,'MS0004')]}
