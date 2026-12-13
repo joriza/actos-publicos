@@ -1,7 +1,8 @@
 """Pipeline por asignatura sobre DD-Secundatia-2026.xlsx (version validada en NTI/IAF).
 Reglas: exclusion acumulativa de escuelas + MS0007 solo diurna (turno V/N o
-sesion >= 19:00); franjas con ubicacion (sin solape y gap>=30 si escuela distinta, empalme en
-misma escuela viable); >=30 min entre sedes; orden mas cursos -> menos dias -> menos NP."""
+sesion >= 19:00); franjas con ubicacion (sin solape y separacion >= traslado minimo entre
+escuelas distintas: 0' mismo edificio, 10' cercanas, 30' general); orden mas cursos ->
+menos dias -> mas empalmes plenos -> mas empalmes con traslado -> menos NP."""
 import itertools
 import os
 import re
@@ -26,13 +27,52 @@ if not re.fullmatch(r'[a-z0-9_-]+', TAG):
 
 EXCL = {'MS0002','MS0008','MS0015','MS0023','MS0027','MS0028','MS0029','MS0031','MS0032','MS0033','MS0036','MS0038','MS0040','MS0043','MS0047','MS0050','MS0053','MS0054','MS0056','MS0058','MS0059','MS0062','MS0064','MS0065','MS0071','MS0072','MS0073','MS0077','MS0080','MS0081','MS0082','MS0083','MS0084',
         'DM0461'}  # C3Z/Adultos: escuela excluida por distancia (misma fisica que el 0461 del analisis original; reconfirmada por el usuario 2026-12-13)
+EXCL |= {'DM0455', 'DM0457'}  # excluidas a nivel general (usuario, 2026-12-14)
+
+# escuelas que funcionan en el mismo edificio: traslado 0 entre cualquiera de sus miembros (empalme
+# viable, igual que sesiones de la misma sede). Grupo por linea.
+MISMO_EDIFICIO = [
+    frozenset({'DM0459', 'DM0465', 'MS0005'}),   # Rawson 4541, Parque San Martin
+    frozenset({'MS0001', 'DM0456'}),             # Maestro Gonzalez N.7, Merlo
+    frozenset({'DM0466', 'MS0016'}),             # Rosas e/ Jujuy, Merlo
+]
+
+# pares de escuelas realmente cercanas (menos de 5 cuadras, a pie menos de 10 min): entre ellas el
+# traslado minimo baja de 30' a 10'. Cargadas por el usuario 2026-12-14; la cercania se extiende
+# automaticamente a los hermanos de edificio (abajo) y todo par ausente sigue con 30'.
+CERCANIAS = {
+    frozenset({'MS0075', 'MS0006'}),
+    frozenset({'DM0456', 'MS0025'}),
+    frozenset({'MS0013', 'MS0005'}),
+    frozenset({'MT0004', 'MS0005'}),   # MT0004 aun sin ofertas ni franjas; queda situada para el futuro
+    frozenset({'MT0004', 'MS0001'}),
+    frozenset({'MS0046', 'MS0048'}),
+    frozenset({'MS0045', 'MS0048'}),
+}
+
+# expansion: cada escuela se mapea al identificador de su grupo de mismo edificio (o a si misma),
+# y los pares cercanos se reescriban sobre esos identificadores. Asi la cercania a un miembro vale
+# para todo el edificio y gap_min resuelve traslado 0 dentro del grupo con una sola consulta.
+_GRUPO_DE = {}
+for _g in MISMO_EDIFICIO:
+    for _e in _g:
+        _GRUPO_DE[_e] = _g
+CERCANIAS = {frozenset(_GRUPO_DE.get(e, e) for e in par) for par in CERCANIAS}
+
+def gap_min(e1, e2):
+    """Traslado minimo exigido entre dos escuelas distintas: 0 si comparten edificio,
+    10' si son cercanas (o son hermanos de edificio de un par cercano), 30' general."""
+    g1, g2 = _GRUPO_DE.get(e1, e1), _GRUPO_DE.get(e2, e2)
+    if g1 == g2:
+        return 0
+    return 10 if frozenset((g1, g2)) in CERCANIAS else 30
 
 # correcciones de dato confirmadas por el usuario (2026-12-13): fuente unica en correcciones.py,
 # compartida con consolidar.py para que el consolidado y el pipeline nunca diverjan
 FR = {0:[(510,750,'MS0005')],1:[(570,750,'MS0005'),(780,900,'MT0003')],
       2:[(435,615,'MS0009'),(1050,1290,'MT0003')],3:[(1050,1290,'MT0003')],
       4:[(460,640,'MS0005'),(960,1080,'MS0004')]}
-DIAS = ['LUN','MAR','MIE','JUE','VIE']
+DIAS_BASE = ['LUN','MAR','MIE','JUE','VIE','SAB']   # recortada segun los dias del origen
 
 def f(m): return f"{m//60}:{m%60:02d}"
 
@@ -44,7 +84,10 @@ def hm_celdas(s):
     Devuelve [(inicio, fin)] en minutos. 0 tokens = dia sin clase. Impares = dato ilegible."""
     s = str(s).lower()
     s = re.sub(r'hs\.?|\bha\b|\bde\b', ' ', s)          # ruido tipico
-    s = re.sub(r'(\d)\s*[.,]\s*(\d)', r'\1:\2', s)      # coma/punto decimal -> ':'
+    s = re.sub(r'(\d)\s*[.,;]\s*(\d)', r'\1:\2', s)    # coma/punto/punto y coma decimal -> ':'
+    s = re.sub(r'(\d)\s*-\s*(\d)', r'\1:\2', s)           # guion como separador h:m ('12-30' -> '12:30');
+                                                           # un rango real '19:50-21:00' ya trae ':' en ambos
+                                                           # lados y queda igual tras el tokenizado
     s = re.sub(r':\s+(\d)', r':\1', s)                    # '17: 00' -> '17:00' (espacio suelto)
     s = s.rstrip().rstrip(':')                              # '16:' -> '16' (minutos asumidos 00)
     toks = re.findall(r'\d{1,2}:\d{2}|\d{3,4}|\d{1,2}', s)
@@ -81,14 +124,25 @@ wb_font = openpyxl.load_workbook(ARCHIVO)                 # para detectar vacant
 ws = wb_val.worksheets[0]
 ws_font = wb_font.worksheets[0]
 
-# localizar fila de encabezado (col A = 'Referencia') y saltar las notas iniciales
+# localizar fila de encabezado (col A = 'Referencia' formato largo, o 'Ref' formato corto)
+# y derivar de ahi las columnas reales: los origenes varian (Secundaria: PID en F, dias L-P;
+# c3z: PID en D, dias L-S), asi que nada se asume por posicion fija
 fila_header = None
 for i, row in enumerate(ws.iter_rows(max_row=20, values_only=True), start=1):
-    if row[0] is not None and str(row[0]).strip().lower().startswith('referencia'):
+    if row[0] is not None and str(row[0]).strip().lower().startswith(('referencia', 'ref')):
         fila_header = i
         break
-assert fila_header, 'no encontre la fila de encabezado Referencia'
-print(f'entrada cruda: datos desde la fila {fila_header + 1}')
+assert fila_header, 'no encontre la fila de encabezado Referencia/Ref'
+_hdr = [str(v or '').strip().lower() for v in next(ws.iter_rows(min_row=fila_header, max_row=fila_header, values_only=True))]
+_DIAS_NOMBRE = {'lunes': 'LUN', 'martes': 'MAR', 'miercoles': 'MIE', 'miércoles': 'MIE',
+                'jueves': 'JUE', 'viernes': 'VIE', 'sabado': 'SAB', 'sábado': 'SAB'}
+col_pid = next(i for i, h in enumerate(_hdr) if h.startswith('pid'))
+cols_dias = [(i, _DIAS_NOMBRE[h]) for i, h in enumerate(_hdr) if h in _DIAS_NOMBRE]
+col_turno = next((i for i, h in enumerate(_hdr) if h.startswith('turno')), None)
+col_docente = next((i for i, h in enumerate(_hdr) if 'docente' in h), None)
+DIAS = [nom for _, nom in cols_dias]
+assert col_pid is not None and cols_dias, 'encabezado sin PID ni dias'
+print(f'entrada cruda: datos desde la fila {fila_header + 1} (PID col {col_pid + 1}, dias: {", ".join(DIAS)})')
 rows = []
 dudosos = []
 marcados_ilegibles: list[int] = []
@@ -96,11 +150,11 @@ caen0 = []
 n0 = 0
 esc0 = set()
 DIRS = {}   # ref -> direccion de la escuela (recordatorio en la columna F de la consulta en vivo)
-for fila_i, r in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
-    if r[5] is None:
+for fila_i, r in enumerate(ws.iter_rows(min_row=fila_header + 1, values_only=True), start=fila_header + 1):
+    if r[col_pid] is None:
         continue
-    m = re.match(r'\(([^)]+)\)', str(r[5]))
-    if not m or m.group(1).strip() != CODE:
+    m = re.match(r'\(([^)]+)\)', str(r[col_pid]))
+    if not m or m.group(1).strip().upper() != CODE.upper():
         continue
     n0 += 1
     m_esc = re.search(r'(MS\d+|MT\d+|DM\d+)', str(r[1]))  # DM = escuelas de Adultos
@@ -109,8 +163,8 @@ for fila_i, r in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
     esc0.add(esc)
     ses = []
     dudoso_curso = False
-    for d in range(5):
-        c = r[11 + d]
+    for d, (ci, _nom) in enumerate(cols_dias):
+        c = r[ci]
         if c is None or not str(c).strip():
             continue
         ilegible = False
@@ -155,11 +209,11 @@ for fila_i, r in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
     if es_roja:
         caen0.append((int(str(r[0])), esc, 'vacante cubierta (roja)'))
         continue
-    docente = str(r[19] or '').strip()
+    docente = str(r[col_docente] or '').strip() if col_docente is not None else ''
     if 'cierre de curso' in docente.lower():
         caen0.append((int(str(r[0])), esc, f'cierre de curso ({docente})'))
         continue
-    rows.append((int(str(r[0])), esc, str(r[10] or ''), ses))
+    rows.append((int(str(r[0])), esc, str(r[col_turno] or '') if col_turno is not None else '', ses))
 print(f'P0-1: {n0} cursos / {len(esc0)} escuelas; dudosos: {dudosos or "ninguno"}')
 for ref, esc, c in caen0:
     print(f'  {ref} {esc}: {c}')
@@ -188,9 +242,9 @@ for ref, esc, ses in p2:
         for fa, fb, fe in FR.get(d, []):
             if a < fb and fa < b:
                 causa = f"{DIAS[d]} {f(a)}-{f(b)} solapa franja {f(fa)}-{f(fb)}@{fe}"
-            elif fe != esc and not (b + 30 <= fa or fb + 30 <= a):
+            elif fe != esc and not (b + gap_min(esc, fe) <= fa or fb + gap_min(esc, fe) <= a):
                 gap = fa - b if b <= fa else a - fb
-                causa = f"{DIAS[d]} {f(a)}-{f(b)} deja solo {gap}' a franja {f(fa)}-{f(fb)}@{fe} (necesita 30')"
+                causa = f"{DIAS[d]} {f(a)}-{f(b)} deja solo {gap}' a franja {f(fa)}-{f(fb)}@{fe} (necesita {gap_min(esc, fe)}')"
     if causa:
         caen3[ref] = (esc, causa)
     else:
@@ -205,8 +259,10 @@ def compat(x, y):
         for d2, a2, b2 in s2:
             if d1 == d2 and a1 < b2 and a2 < b1:
                 return False
-            if d1 == d2 and e1 != e2 and not (b1 + 30 <= a2 or b2 + 30 <= a1):
-                return False
+            if d1 == d2 and e1 != e2:
+                g = gap_min(e1, e2)
+                if not (b1 + g <= a2 or b2 + g <= a1):
+                    return False
     return True
 
 def np_dias(gr):
@@ -221,7 +277,37 @@ def np_dias(gr):
             tot += ss[i + 1][0] - ss[i][1]
     return len(dias), tot
 
-VIVO = f'salidas/{CODE.lower()}_{TAG}_combinaciones_vivo.xlsx'
+def n_empalmes(gr):
+    """Cuenta conexiones sin tiempo muerto del grupo, en dos niveles:
+    - empalme pleno: gap 0 (misma escuela/edificio) entre sesiones de cursos, o con franja ocupada.
+    - empalme con traslado: gap exactamente igual al minimo exigido y corto (10', escuelas cercanas):
+      no hay tiempo muerto mas alla del traslado minimo. Un hueco de 30' exactos con una escuela lejana
+      es lo normal, no se destaca. Devuelve (plenos, con_traslado)."""
+    plenos = traslado = 0
+    dias = {}
+    for _ref, esc, sesiones in gr:
+        for dd, aa, bb in sesiones:
+            dias.setdefault(dd, []).append((aa, bb, esc))
+    for dd, ss in dias.items():
+        ss.sort()
+        # pares consecutivos del dia: sesiones entre si, y sesiones contra franjas ocupadas,
+        # todo ordenado por hora de inicio para que el orden del par refleje el cronologico
+        items = ss + [(fa, fb, fe) for fa, fb, fe in FR.get(dd, [])]
+        items.sort(key=lambda t: (t[0], t[1]))
+        for i in range(len(items) - 1):
+            a1, b1, e1 = items[i]
+            a2, b2, e2 = items[i + 1]
+            if b1 > a2:
+                continue                         # se pisan (ya excluido en factibilidad)
+            g = a2 - b1
+            gmin = gap_min(e1, e2)
+            if g == 0 and gmin == 0:
+                plenos += 1
+            elif g == gmin and 0 < gmin <= 10:
+                traslado += 1
+    return plenos, traslado
+
+VIVO = f'salidas/DD_{CODE}_{TAG}_combinaciones_vivo.xlsx'
 _sd = Side(style='thin', color='CCCCCC')
 thin = Border(left=_sd, right=_sd, top=_sd, bottom=_sd)
 
@@ -256,8 +342,10 @@ def generar_catalogo(items, tomados_set, sufijo):
         for comb in itertools.combinations(items, n):
             if all(compat(a, b) for a, b in itertools.combinations(comb, 2)):
                 dd, nn = np_dias(comb)
-                grupos.append((n, dd, nn, tuple(sorted(x[0] for x in comb))))
-    grupos.sort(key=lambda g: (-g[0], g[1], g[2], g[3]))
+                ee, et = n_empalmes(comb)
+                grupos.append((n, dd, ee, et, nn, tuple(sorted(x[0] for x in comb))))
+    # orden: mas cursos -> menos dias -> mas empalmes plenos -> mas empalmes con traslado -> menos NP
+    grupos.sort(key=lambda g: (-g[0], g[1], -g[2], -g[3], g[4], g[5]))
     por_t = [(n, sum(1 for g in grupos if g[0] == n)) for n in range(1, max(g[0] for g in grupos) + 1)] if grupos else []
 
     def filas(refs):
@@ -282,13 +370,18 @@ def generar_catalogo(items, tomados_set, sufijo):
         ses = ', '.join(f"{DIAS[d]} {f(a)}-{f(b)}({e})" for d, a, b, e in ss)
         return '+'.join(map(str, refs)), ', '.join(DIAS[d] for d in sorted(dias)), ', '.join(npd) if npd else '0', tot, ses
 
-    R = [filas(g[3]) for g in grupos]
+    R = []
+    for g in grupos:
+        fila = list(filas(g[5]))
+        fila.insert(3, f"{g[2]}+{g[3]}t" if g[3] else str(g[2]))   # Empalmes (t = con traslado corto)
+        R.append(fila)
     ne = len(items)
 
     L = [f'# {CODE} — {ARCHIVO} (catálogo completo, sin selección propia)\n',
          'Reglas vigentes: franjas ocupadas **con ubicación** (`horarios_ocupados.md`); contra franja de escuela',
-         'distinta se exige sin solape **y** ≥30 min de separación; empalme en la misma escuela viable; ≥30 min entre',
-         'sedes; MS0007 solo turnos diurnos; MS0053 excluida permanentemente. Orden: más cursos → menos días → menos NP.\n']
+         'distinta se exige sin solape **y** separación ≥ traslado mínimo (0\' mismo edificio, 10\' escuelas',
+         'cercanas, 30\' general); MS0007 solo turnos diurnos; MS0053 excluida permanentemente.',
+         'Orden: más cursos → menos días → más empalmes plenos → más empalmes con traslado → menos NP.\n']
     if tomados_set:
         L += [f'**Catálogo con disponibilidad aplicada**: {len(tomados_set)} curso(s) marcados como tomados en',
               f'`salidas/control_disponibilidad_{CODE.lower()}.xlsx`: {", ".join(map(str, sorted(tomados_set)))}.',
@@ -316,12 +409,13 @@ def generar_catalogo(items, tomados_set, sufijo):
     for r, e, s in items:
         L.append(f"| {r} | {e} | " + ', '.join(f"{DIAS[d]} {f(a)}-{f(b)}" for d, a, b in s) + ' |')
     L += [f'\n## Catálogo de combinaciones ({len(grupos)} grupos: ' + ', '.join(f"{c} de {n}" for n, c in por_t) + ')\n',
-          '| Grupo | Días | NP por día | NP semanal | Sesiones |', '|---|---|---|---|---|']
+          "Empalmes: sesiones consecutivas sin tiempo muerto. Sin sufijo = empalme pleno (misma escuela o mismo edificio, incluye franja ocupada); Nt = empalmes con traslado justo (cercanas, 10 min sin tiempo muerto).\n",
+          '| Grupo | Días | NP por día | Empalmes | NP semanal | Sesiones |', '|---|---|---|---|---|---|']
     for g in R:
         L.append('| ' + ' | '.join(str(x) for x in g) + ' |')
     L += ['\n> Sin selección propia del usuario aún; regenerar con selección bajo pedido.'] if not tomados_set else ['\n> Regenerado con control de disponibilidad; marcar/desmarcar en el control y volver a correr el pipeline.']
     try:
-        with open(f'salidas/{CODE.lower()}_{TAG}_combinaciones{sufijo}.md', 'w', encoding='utf-8') as fh:
+        with open(f'salidas/DD_{CODE}_{TAG}_combinaciones{sufijo}.md', 'w', encoding='utf-8') as fh:
             fh.write('\n'.join(L) + '\n')
     except OSError as e:
         print('error escribiendo markdown:', e)
@@ -331,7 +425,7 @@ def generar_catalogo(items, tomados_set, sufijo):
     ws2 = wb2.active
     assert ws2 is not None
     ws2.title = 'Combinaciones'
-    ws2.append(['Grupo', 'Días', 'NP por día', 'NP semanal', 'Sesiones'])
+    ws2.append(['Grupo', 'Días', 'NP por día', 'Empalmes', 'NP semanal', 'Sesiones'])
     for g in R:
         ws2.append(list(g))
     for c in ws2[1]:
@@ -341,7 +435,7 @@ def generar_catalogo(items, tomados_set, sufijo):
     for row in ws2.iter_rows(min_row=2):
         for c in row:
             c.border = thin
-    for col, w in zip('ABCDE', [34, 26, 34, 12, 80], strict=True):
+    for col, w in zip('ABCDEF', [34, 26, 34, 10, 12, 80], strict=True):
         ws2.column_dimensions[col].width = w
     wsx = wb2.create_sheet('Embudo y Caidas')
     wsx.append(['Ref', 'Escuela', 'Causa'])
@@ -354,7 +448,7 @@ def generar_catalogo(items, tomados_set, sufijo):
         wsx.append([ref, refs3[ref][0], 'tomado (control disponibilidad PASO 4)'])
     for c in wsx[1]:
         c.font = Font(bold=True)
-    wb2.save(f'salidas/{CODE.lower()}_{TAG}_combinaciones{sufijo}.xlsx')
+    wb2.save(f'salidas/DD_{CODE}_{TAG}_combinaciones{sufijo}.xlsx')
     print(f'salidas {sufijo or "completo"}: {len(grupos)} grupos', por_t)
     return grupos, R
 
@@ -365,17 +459,18 @@ def generar_vivo():
     wsv = wbv.active
     assert wsv is not None
     wsv.title = 'Consulta'
-    wsv['A1'] = 'Cursos elegibles — escribir la marca (cualquier caracter) en la columna Tomado; abajo las combinaciones que la incluyen quedan rotuladas TOMADO'
+    wsv['A1'] = f'Cursos elegibles ({CODE}) escribir la marca (cualquier caracter) en la columna Tomado; abajo las combinaciones que la incluyen quedan rotuladas TOMADO'
     wsv['A1'].font = Font(bold=True)
-    wsv.append(['Tomado', 'Ref', 'Escuela', 'Sesiones', None, 'Dirección'])
+    wsv.append(['Tomado', 'Ref', 'Escuela', 'Sesiones', 'Días', 'Franjas', 'Dirección'])
     primera_curso = 3                        # fila del primer curso (despues del encabezado)
     ultima_curso = 2 + len(p3)
     for r, e, s in sorted(p3):
         ses_txt = ', '.join(f"{DIAS[d]} {f(a)}-{f(b)}" for d, a, b in s)
-        wsv.append([marcas_previas.get(r, ''), r, e, ses_txt, None, DIRS.get(r, '')])
+        dias_txt = ', '.join(DIAS[d] for d in sorted({d for d, _, _ in s}))
+        wsv.append([marcas_previas.get(r, ''), r, e, ses_txt, dias_txt, len(s), DIRS.get(r, '')])
     wsv.append([])                           # fila en blanco separadora
     wsv.append([f'Combinaciones ({len(R_base)} grupos) — TOMADO = incluye al menos un curso marcado arriba'])
-    wsv.append(['Estado', 'Grupo', 'Días', 'NP por día', 'NP semanal', 'Sesiones'])
+    wsv.append(['Estado', 'Grupo', 'Días', 'NP por día', 'Empalmes', 'NP semanal', 'Sesiones'])
     primera_combo = ultima_curso + 4
     for i, g in enumerate(R_base):
         fila = primera_combo + i
@@ -396,7 +491,7 @@ def generar_vivo():
         row[0].font = Font(bold=True)        # columna de estado, bien visible
         for c in row:
             c.border = thin
-    for col, w in zip('ABCDEF', [10, 34, 26, 34, 12, 80], strict=True):
+    for col, w in zip('ABCDEFG', [10, 22, 17, 34, 10, 12, 80], strict=True):   # B y C a 2/3 para pantalla de telefono
         wsv.column_dimensions[col].width = w
     for row in wsv.iter_rows(min_row=3, max_row=ultima_curso):
         row[0].fill = PatternFill('solid', fgColor='FFF2CC')
