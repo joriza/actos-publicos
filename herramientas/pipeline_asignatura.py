@@ -349,7 +349,7 @@ for ref, marca in sorted(marcas_previas.items()):
 print(f"consulta en vivo: {VIVO} ({len(p3)} elegibles, {len(tomados)} marcados como tomados)")
 
 def generar_catalogo(items, tomados_set, sufijo):
-    """Genera catalogo md+xlsx para un universo dado; sufijo='' para el completo."""
+    """Genera catalogo md para un universo dado; sufijo='' para el completo. El Excel es solo el vivo (decision usuario: el xlsx del catalogo era redundante)."""
     grupos = []
     for n in range(1, len(items) + 1):
         for comb in itertools.combinations(items, n):
@@ -434,34 +434,6 @@ def generar_catalogo(items, tomados_set, sufijo):
         print('error escribiendo markdown:', e)
         sys.exit(1)
 
-    wb2 = openpyxl.Workbook()
-    ws2 = wb2.active
-    assert ws2 is not None
-    ws2.title = 'Combinaciones'
-    ws2.append(['Grupo', 'Días', 'NP por día', 'Empalmes', 'NP semanal', 'Sesiones'])
-    for g in R:
-        ws2.append(list(g))
-    for c in ws2[1]:
-        c.font = Font(bold=True, color='FFFFFF')
-        c.fill = PatternFill('solid', fgColor='1F4E78')
-        c.border = thin
-    for row in ws2.iter_rows(min_row=2):
-        for c in row:
-            c.border = thin
-    for col, w in zip('ABCDEF', [34, 26, 34, 10, 12, 80], strict=True):
-        ws2.column_dimensions[col].width = w
-    wsx = wb2.create_sheet('Embudo y Caidas')
-    wsx.append(['Ref', 'Escuela', 'Causa'])
-    for ref, esc, c in sorted(caen0 + caen2):
-        wsx.append([ref, esc, c])
-    for ref in sorted(caen3):
-        e, c = caen3[ref]
-        wsx.append([ref, e, c])
-    for ref in sorted(tomados_set):
-        wsx.append([ref, refs3[ref][0], 'tomado (control disponibilidad PASO 4)'])
-    for c in wsx[1]:
-        c.font = Font(bold=True)
-    wb2.save(f'salidas/DD_{CODE}_{TAG}_combinaciones{sufijo}.xlsx')
     print(f'salidas {sufijo or "completo"}: {len(grupos)} grupos', por_t)
     return grupos, R
 
