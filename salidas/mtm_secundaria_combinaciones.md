@@ -1,4 +1,4 @@
-# MTM — DD-Secundatia-2026.xlsx (catálogo completo, sin selección propia)
+# MTM — DD-Secundaria-2026.xlsx (catálogo completo, sin selección propia)
 
 Reglas vigentes: franjas ocupadas **con ubicación** (`horarios_ocupados.md`); contra franja de escuela
 distinta se exige sin solape **y** ≥30 min de separación; empalme en la misma escuela viable; ≥30 min entre
@@ -9,7 +9,7 @@ sedes; MS0007 solo turnos diurnos; MS0053 excluida permanentemente. Orden: más 
 PASO 0  Archivo original (asignatura MTM)   128 cursos / 51 escuelas
 PASO 1  Limpieza (normalizar horarios)       128 cursos / 51 escuelas   (sin pérdidas)
 PASO 2  Excluir escuelas (regla general)     64 cursos    (−64 cursos)
-PASO 3  Horarios ocupados (con ubicación)     9 cursos    (−55 cursos)
+PASO 3  Horarios ocupados (con ubicación)     64 cursos    (−55 cursos)
 PASO 4  Selección del usuario                pendiente (sin selección aún)
 ```
 
