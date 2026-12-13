@@ -9,7 +9,7 @@ sedes; MS0007 solo turnos diurnos; MS0053 excluida permanentemente. Orden: más 
 PASO 0  Archivo original (asignatura NTI)   39 cursos / 27 escuelas
 PASO 1  Limpieza (normalizar horarios)       39 cursos / 27 escuelas   (sin pérdidas)
 PASO 2  Excluir escuelas (regla general)     15 cursos    (−24 cursos)
-PASO 3  Horarios ocupados (con ubicación)     6 cursos    (−9 cursos)
+PASO 3  Horarios ocupados (con ubicación)     15 cursos    (−9 cursos)
 PASO 4  Selección del usuario                pendiente (sin selección aún)
 ```
 

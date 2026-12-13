@@ -3,14 +3,14 @@ Reglas: exclusion acumulativa de escuelas + MS0007 solo diurna (turno V/N o
 sesion >= 19:00); franjas con ubicacion (sin solape y gap>=30 si escuela distinta, empalme en
 misma escuela viable); >=30 min entre sedes; orden mas cursos -> menos dias -> menos NP."""
 import itertools
+import os
 import re
 import sys
 
 import openpyxl
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
 # convencion del proyecto: comentarios y salidas en espanol
-
-from openpyxl.styles import Font, PatternFill, Border, Side
 
 CODE = sys.argv[1] if len(sys.argv) > 1 else 'MTM'
 EXCL = {'MS0002','MS0008','MS0015','MS0023','MS0027','MS0028','MS0029','MS0031','MS0032','MS0033','MS0036','MS0038','MS0040','MS0043','MS0047','MS0050','MS0053','MS0054','MS0056','MS0058','MS0059','MS0062','MS0064','MS0065','MS0071','MS0072','MS0073','MS0077','MS0080','MS0081','MS0082','MS0083','MS0084'}
@@ -191,101 +191,191 @@ def np_dias(gr):
             tot += ss[i + 1][0] - ss[i][1]
     return len(dias), tot
 
-items = p3
-grupos = []
-for n in range(1, len(items) + 1):
-    for comb in itertools.combinations(items, n):
-        if all(compat(a, b) for a, b in itertools.combinations(comb, 2)):
-            dd, nn = np_dias(comb)
-            grupos.append((n, dd, nn, tuple(sorted(x[0] for x in comb))))
-grupos.sort(key=lambda g: (-g[0], g[1], g[2], g[3]))
-por_t = [(n, sum(1 for g in grupos if g[0] == n)) for n in range(1, max(g[0] for g in grupos) + 1)] if grupos else []
-print('GRUPOS:', len(grupos), por_t)
-
-def filas(refs):
-    ss = []
-    for r in refs:
-        e, s = refs3[r]
-        for d, a, b in s:
-            ss.append((d, a, b, e))
-    ss.sort()
-    dias = {}
-    for d, a, b, e in ss:
-        dias.setdefault(d, []).append((a, b, e))
-    npd = []
-    tot = 0
-    for d in sorted(dias):
-        arr = sorted(dias[d])
-        np_ = 0
-        for i in range(len(arr) - 1):
-            np_ += arr[i + 1][0] - arr[i][1]
-        npd.append(f"{DIAS[d]} {np_}'")
-        tot += np_
-    ses = ', '.join(f"{DIAS[d]} {f(a)}-{f(b)}({e})" for d, a, b, e in ss)
-    return '+'.join(map(str, refs)), ', '.join(DIAS[d] for d in sorted(dias)), ', '.join(npd) if npd else '0', tot, ses
-
-R = [filas(g[3]) for g in grupos]
-ne = len(p3)
-
-L = [f'# {CODE} — DD-Secundatia-2026.xlsx (catálogo completo, sin selección propia)\n',
-     'Reglas vigentes: franjas ocupadas **con ubicación** (`horarios_ocupados.md`); contra franja de escuela',
-     'distinta se exige sin solape **y** ≥30 min de separación; empalme en la misma escuela viable; ≥30 min entre',
-     'sedes; MS0007 solo turnos diurnos; MS0053 excluida permanentemente. Orden: más cursos → menos días → menos NP.\n',
-     '## Embudo\n```',
-     f'PASO 0  Archivo original (asignatura {CODE})   {n0} cursos / {len(esc0)} escuelas',
-     f'PASO 1  Limpieza (normalizar horarios)       {n0} cursos / {len(esc0)} escuelas   (sin pérdidas)',
-     f'PASO 2  Excluir escuelas (regla general)     {len(caen3) + ne} cursos    (−{len(caen2)} cursos)',
-     f'PASO 3  Horarios ocupados (con ubicación)     {ne} cursos    (−{len(caen3)} cursos)',
-     'PASO 4  Selección del usuario                pendiente (sin selección aún)',
-     '```\n',
-     '## Causa de caída por curso (PASO 0 a 3)\n',
-     '| Ref | Escuela | Causa |', '|---|---|---|']
-for ref, esc, c in sorted(caen0 + caen2):
-    L.append(f"| {ref} | {esc} | {c} |")
-for ref in sorted(caen3):
-    e, c = caen3[ref]
-    L.append(f"| {ref} | {e} | {c} |")
-L += [f'\n## Elegibles ({ne})\n', '| Ref | Escuela | Sesiones |', '|---|---|---|']
-for r, e, s in p3:
-    L.append(f"| {r} | {e} | " + ', '.join(f"{DIAS[d]} {f(a)}-{f(b)}" for d, a, b in s) + ' |')
-L += [f'\n## Catálogo de combinaciones ({len(grupos)} grupos: ' + ', '.join(f"{c} de {n}" for n, c in por_t) + ')\n',
-      '| Grupo | Días | NP por día | NP semanal | Sesiones |', '|---|---|---|---|---|']
-for g in R:
-    L.append('| ' + ' | '.join(str(x) for x in g) + ' |')
-L += ['\n> Sin selección propia del usuario aún; regenerar con selección bajo pedido.']
-try:
-    with open(f'salidas/{CODE.lower()}_secundaria_combinaciones.md', 'w', encoding='utf-8') as fh:
-        fh.write('\n'.join(L) + '\n')
-except OSError as e:
-    print('error escribiendo markdown:', e)
-    sys.exit(1)
-
-wb2 = openpyxl.Workbook()
-ws2 = wb2.active
-assert ws2 is not None
-ws2.title = 'Combinaciones'
+VIVO = f'salidas/{CODE.lower()}_secundaria_combinaciones_vivo.xlsx'
 _sd = Side(style='thin', color='CCCCCC')
 thin = Border(left=_sd, right=_sd, top=_sd, bottom=_sd)
-ws2.append(['Grupo', 'Días', 'NP por día', 'NP semanal', 'Sesiones'])
-for g in R:
-    ws2.append(list(g))
-for c in ws2[1]:
-    c.font = Font(bold=True, color='FFFFFF')
-    c.fill = PatternFill('solid', fgColor='1F4E78')
-    c.border = thin
-for row in ws2.iter_rows(min_row=2):
-    for c in row:
+
+# PASO 4b: planilla de consulta en vivo. Un solo archivo con dos bloques en la misma hoja:
+# arriba los cursos elegibles con columna 'Tomado' (marca libre, cualquier caracter), abajo
+# todas las combinaciones con una PRIMERA COLUMNA DE ESTADO calculada con funciones nativas
+# (SUMPRODUCT+FIND, sin macros ni autofiltro): muestra 'TOMADO' si el grupo incluye algun
+# curso marcado arriba. La planilla se reescribe en cada corrida pero las marcas se leen
+# del archivo previo y se conservan; esas mismas marcas alimentan los _disponible.
+marcas_previas = {}
+if os.path.exists(VIVO):
+    wbv0 = openpyxl.load_workbook(VIVO)
+    wsv0 = wbv0.active
+    assert wsv0 is not None
+    for row in wsv0.iter_rows(min_row=3, values_only=True):
+        if len(row) < 4 or not isinstance(row[1], (int, float)):
+            continue  # fin del bloque de cursos (filas de combinaciones: col A formula, col B grupo texto)
+        marca = str(row[0] or '').strip()
+        if marca:
+            marcas_previas[int(row[1])] = marca
+
+tomados = {r for r in marcas_previas if r in refs3 and str(marcas_previas[r]).strip()}
+for ref, marca in sorted(marcas_previas.items()):
+    if ref not in refs3:
+        print(f'aviso: la marca de {ref} ({marca!r}) se pierde porque el curso ya no es elegible')
+print(f"consulta en vivo: {VIVO} ({len(p3)} elegibles, {len(tomados)} marcados como tomados)")
+
+def generar_catalogo(items, tomados_set, sufijo):
+    """Genera catalogo md+xlsx para un universo dado; sufijo='' para el completo."""
+    grupos = []
+    for n in range(1, len(items) + 1):
+        for comb in itertools.combinations(items, n):
+            if all(compat(a, b) for a, b in itertools.combinations(comb, 2)):
+                dd, nn = np_dias(comb)
+                grupos.append((n, dd, nn, tuple(sorted(x[0] for x in comb))))
+    grupos.sort(key=lambda g: (-g[0], g[1], g[2], g[3]))
+    por_t = [(n, sum(1 for g in grupos if g[0] == n)) for n in range(1, max(g[0] for g in grupos) + 1)] if grupos else []
+
+    def filas(refs):
+        ss = []
+        for r in refs:
+            e, s = refs3[r]
+            for d, a, b in s:
+                ss.append((d, a, b, e))
+        ss.sort()
+        dias = {}
+        for d, a, b, e in ss:
+            dias.setdefault(d, []).append((a, b, e))
+        npd = []
+        tot = 0
+        for d in sorted(dias):
+            arr = sorted(dias[d])
+            np_ = 0
+            for i in range(len(arr) - 1):
+                np_ += arr[i + 1][0] - arr[i][1]
+            npd.append(f"{DIAS[d]} {np_}'")
+            tot += np_
+        ses = ', '.join(f"{DIAS[d]} {f(a)}-{f(b)}({e})" for d, a, b, e in ss)
+        return '+'.join(map(str, refs)), ', '.join(DIAS[d] for d in sorted(dias)), ', '.join(npd) if npd else '0', tot, ses
+
+    R = [filas(g[3]) for g in grupos]
+    ne = len(items)
+
+    L = [f'# {CODE} — DD-Secundatia-2026.xlsx (catálogo completo, sin selección propia)\n',
+         'Reglas vigentes: franjas ocupadas **con ubicación** (`horarios_ocupados.md`); contra franja de escuela',
+         'distinta se exige sin solape **y** ≥30 min de separación; empalme en la misma escuela viable; ≥30 min entre',
+         'sedes; MS0007 solo turnos diurnos; MS0053 excluida permanentemente. Orden: más cursos → menos días → menos NP.\n']
+    if tomados_set:
+        L += [f'**Catálogo con disponibilidad aplicada**: {len(tomados_set)} curso(s) marcados como tomados en',
+              f'`salidas/control_disponibilidad_{CODE.lower()}.xlsx`: {", ".join(map(str, sorted(tomados_set)))}.',
+              'Los catálogos completos quedan sin tocar; regenerar con `python herramientas/pipeline_asignatura.py ' + CODE + '`.\n']
+    L += ['## Embudo\n```',
+          f'PASO 0  Archivo original (asignatura {CODE})   {n0} cursos / {len(esc0)} escuelas',
+          f'PASO 1  Limpieza (normalizar horarios)       {n0} cursos / {len(esc0)} escuelas   (sin pérdidas)',
+          f'PASO 2  Excluir escuelas (regla general)     {len(caen3) + ne} cursos    (−{len(caen2)} cursos)',
+          f'PASO 3  Horarios ocupados (con ubicación)     {len(caen3) + ne} cursos    (−{len(caen3)} cursos)']
+    if tomados_set:
+        L.append(f'PASO 4  Tomados (control disponibilidad)      {ne} cursos    (−{len(tomados_set)} cursos)')
+    else:
+        L.append('PASO 4  Selección del usuario                pendiente (sin selección aún)')
+    L += ['```\n',
+          '## Causa de caída por curso (PASO 0 a 3)\n',
+          '| Ref | Escuela | Causa |', '|---|---|---|']
+    for ref, esc, c in sorted(caen0 + caen2):
+        L.append(f"| {ref} | {esc} | {c} |")
+    for ref in sorted(caen3):
+        e, c = caen3[ref]
+        L.append(f"| {ref} | {e} | {c} |")
+    if tomados_set:
+        L.append(f"\nTomados (PASO 4): {', '.join(map(str, sorted(tomados_set)))}")
+    L += [f'\n## Elegibles ({ne})\n', '| Ref | Escuela | Sesiones |', '|---|---|---|']
+    for r, e, s in items:
+        L.append(f"| {r} | {e} | " + ', '.join(f"{DIAS[d]} {f(a)}-{f(b)}" for d, a, b in s) + ' |')
+    L += [f'\n## Catálogo de combinaciones ({len(grupos)} grupos: ' + ', '.join(f"{c} de {n}" for n, c in por_t) + ')\n',
+          '| Grupo | Días | NP por día | NP semanal | Sesiones |', '|---|---|---|---|---|']
+    for g in R:
+        L.append('| ' + ' | '.join(str(x) for x in g) + ' |')
+    L += ['\n> Sin selección propia del usuario aún; regenerar con selección bajo pedido.'] if not tomados_set else ['\n> Regenerado con control de disponibilidad; marcar/desmarcar en el control y volver a correr el pipeline.']
+    try:
+        with open(f'salidas/{CODE.lower()}_secundaria_combinaciones{sufijo}.md', 'w', encoding='utf-8') as fh:
+            fh.write('\n'.join(L) + '\n')
+    except OSError as e:
+        print('error escribiendo markdown:', e)
+        sys.exit(1)
+
+    wb2 = openpyxl.Workbook()
+    ws2 = wb2.active
+    assert ws2 is not None
+    ws2.title = 'Combinaciones'
+    ws2.append(['Grupo', 'Días', 'NP por día', 'NP semanal', 'Sesiones'])
+    for g in R:
+        ws2.append(list(g))
+    for c in ws2[1]:
+        c.font = Font(bold=True, color='FFFFFF')
+        c.fill = PatternFill('solid', fgColor='1F4E78')
         c.border = thin
-for col, w in zip('ABCDE', [34, 26, 34, 12, 80], strict=True):
-    ws2.column_dimensions[col].width = w
-wsx = wb2.create_sheet('Embudo y Caidas')
-wsx.append(['Ref', 'Escuela', 'Causa'])
-for ref, esc, c in sorted(caen0 + caen2):
-    wsx.append([ref, esc, c])
-for ref in sorted(caen3):
-    e, c = caen3[ref]
-    wsx.append([ref, e, c])
-for c in wsx[1]:
-    c.font = Font(bold=True)
-wb2.save(f'salidas/{CODE.lower()}_secundaria_combinaciones.xlsx')
+    for row in ws2.iter_rows(min_row=2):
+        for c in row:
+            c.border = thin
+    for col, w in zip('ABCDE', [34, 26, 34, 12, 80], strict=True):
+        ws2.column_dimensions[col].width = w
+    wsx = wb2.create_sheet('Embudo y Caidas')
+    wsx.append(['Ref', 'Escuela', 'Causa'])
+    for ref, esc, c in sorted(caen0 + caen2):
+        wsx.append([ref, esc, c])
+    for ref in sorted(caen3):
+        e, c = caen3[ref]
+        wsx.append([ref, e, c])
+    for ref in sorted(tomados_set):
+        wsx.append([ref, refs3[ref][0], 'tomado (control disponibilidad PASO 4)'])
+    for c in wsx[1]:
+        c.font = Font(bold=True)
+    wb2.save(f'salidas/{CODE.lower()}_secundaria_combinaciones{sufijo}.xlsx')
+    print(f'salidas {sufijo or "completo"}: {len(grupos)} grupos', por_t)
+    return grupos, R
+
+grupos_base, R_base = generar_catalogo(p3, set(), '')
+def generar_vivo():
+    """Planilla de consulta en vivo: cursos (con marca) + combinaciones con columna de estado."""
+    wbv = openpyxl.Workbook()
+    wsv = wbv.active
+    assert wsv is not None
+    wsv.title = 'Consulta'
+    wsv['A1'] = 'Cursos elegibles — escribir la marca (cualquier caracter) en la columna Tomado; abajo las combinaciones que la incluyen quedan rotuladas TOMADO'
+    wsv['A1'].font = Font(bold=True)
+    wsv.append(['Tomado', 'Ref', 'Escuela', 'Sesiones'])
+    primera_curso = 3                        # fila del primer curso (despues del encabezado)
+    ultima_curso = 2 + len(p3)
+    for r, e, s in sorted(p3):
+        ses_txt = ', '.join(f"{DIAS[d]} {f(a)}-{f(b)}" for d, a, b in s)
+        wsv.append([marcas_previas.get(r, ''), r, e, ses_txt])
+    wsv.append([])                           # fila en blanco separadora
+    wsv.append([f'Combinaciones ({len(R_base)} grupos) — TOMADO = incluye al menos un curso marcado arriba'])
+    wsv.append(['Estado', 'Grupo', 'Días', 'NP por día', 'NP semanal', 'Sesiones'])
+    primera_combo = ultima_curso + 4
+    for i, g in enumerate(R_base):
+        fila = primera_combo + i
+        formula = (f'=IF(SUMPRODUCT(($A${primera_curso}:$A${ultima_curso}<>"")'
+                   f'*ISNUMBER(FIND("+"&$B${primera_curso}:$B${ultima_curso}&"+","+"&B{fila}&"+")))>0,"TOMADO","")')
+        wsv.append([formula, *g])
+    for c in wsv[2]:
+        c.font = Font(bold=True, color='FFFFFF')
+        c.fill = PatternFill('solid', fgColor='1F4E78')
+        c.border = thin
+    enc_combo = wsv[primera_combo - 1]
+    for c in enc_combo:
+        if c.value is not None:
+            c.font = Font(bold=True, color='FFFFFF')
+            c.fill = PatternFill('solid', fgColor='1F4E78')
+            c.border = thin
+    for row in wsv.iter_rows(min_row=primera_combo):
+        row[0].font = Font(bold=True)        # columna de estado, bien visible
+        for c in row:
+            c.border = thin
+    for col, w in zip('ABCDEF', [10, 34, 26, 34, 12, 80], strict=True):
+        wsv.column_dimensions[col].width = w
+    for row in wsv.iter_rows(min_row=3, max_row=ultima_curso):
+        row[0].fill = PatternFill('solid', fgColor='FFF2CC')
+        row[1].alignment = Alignment(horizontal='left')   # ref visible sin scroll en pantallas angostas
+    wbv.save(VIVO)
+    print(f'consulta en vivo generada: {VIVO} ({len(R_base)} grupos, formula de estado en columna A)')
+
+generar_vivo()
+if tomados:
+    restantes = [x for x in p3 if x[0] not in tomados]
+    generar_catalogo(restantes, tomados, '_disponible')
 print('salidas ok')

@@ -68,6 +68,16 @@ python herramientas/pipeline_asignatura.py <CODIGO>    # ej. MTM
 Genera `salidas/<codigo>_secundaria_combinaciones.md/.xlsx` con: embudo, causa de caída por
 curso, tabla de elegibles y catálogo completo de combinaciones.
 
+**Consulta en vivo (PASO 4)**: en cada corrida el pipeline genera
+`salidas/<codigo>_secundaria_combinaciones_vivo.xlsx`: una sola hoja con los cursos elegibles
+arriba (columna **"Tomado"** para marcar con cualquier caracter los cursos llevados por otros)
+y todas las combinaciones abajo con una **columna de estado** calculada con funciones nativas
+de planilla (SUMPRODUCT+FIND, sin macros ni autofiltro): muestra `TOMADO` en cada grupo que
+incluye un curso marcado. Las marcas se conservan entre corridas y alimentan los catálogos
+filtrados `salidas/<codigo>_secundaria_combinaciones_disponible.md/.xlsx` cuando hay marcas
+(los completos quedan sin tocar). Quitar cursos nunca crea combinaciones nuevas (factibilidad
+pairwise), por lo que filtrar es suficiente y barato.
+
 **Limpieza automática del crudo**: salta las filas de notas del encabezado; excluye con causa
 visible las **vacantes en ROJO** (cubiertas, marca del operador), las filas con **"Cierre de
 curso"** en Docente Designado y las de horario ilegible. **El crudo manda**: no se heredan
