@@ -13,7 +13,7 @@
 ## Reglas de factibilidad (conformadas)
 1. **Formato de horarios inconsistente**: asumir lo razonable al normalizar (`:`, `.`, `,`, `HS`, sin separador). Confirmado OK.
 2. **Mayúsculas/direcciones**: irrelevantes, son domicilios de establecimientos. Solo filas con datos.
-3. **Error conocido**: curso 9026, lunes `18:30 A 18:05` → se asume `18:30–19:05` (validado por el usuario).
+3. **Error conocido**: curso 9026, lunes `18:30 A 18:05` → se asume `18:30–19:05` (validado por el usuario). **Reconfirmado 2026-12-13** para el nuevo origen `DD-Adultos-2026.xlsx` (el crudo nuevo repite el mismo dato anómalo); la corrección vive en `CORRECCIONES` del pipeline y reemplaza la exclusión por seguridad.
 4. **Curso con horario partido en una celda**: 9033 = "18:30 a 19:05 y de 21,35 a 22,10" (2 sesiones el mismo día, VIE).
 5. **Cursos excluyentes** (ej. 9034 y 9035: idénticos, VIE 19:50–21:00, 0461) — solo uno puede tomarse. Procedimiento confirmado: cada uno puede aparecer en el listado como alternativa (los grupos son menús independientes), pero **ambos juntos nunca forman una combinación válida** — el solape estándar ya lo impide, sin regla extra. Hoy es informativo (0461 está excluida); queda situado para cualquier caso futuro de cursos excluyentes.
 6. **Misma sede, mismo día**: sesiones contiguas permitidas (fin = inicio, sin traslado). Solapamiento prohibido.
@@ -92,4 +92,4 @@ Regla de factibilidad (confirmada):
 5. Índice por curso (curso → sus mejores combinaciones) para consulta en vivo.
 6. Horarios ocupados: ver sección propia arriba — REGLA GENERAL para todas las asignaturas; el usuario los ajustará según cambien sus compromisos.
 7. Escuelas lejanas: se acumulan a medida que el usuario las detecta — REGLA GENERAL acumulativa, 33 escuelas:
-   - Lista completa: MS0002, MS0008, MS0015, MS0023, MS0027, MS0028, MS0029, MS0031, MS0032, MS0033, MS0036, MS0038, MS0040, MS0043, MS0047, MS0050, MS0053, MS0054, MS0056, MS0058, MS0059, MS0062, MS0064, MS0065, MS0071, MS0072, MS0073, MS0077, MS0080, MS0081, MS0082, MS0083, MS0084 (MS0007 vigente en turnos diurnos; agregadas por el usuario: MS0027, MS0050, MS0032, MS0081).
+   - Lista completa: MS0002, MS0008, MS0015, MS0023, MS0027, MS0028, MS0029, MS0031, MS0032, MS0033, MS0036, MS0038, MS0040, MS0043, MS0047, MS0050, MS0053, MS0054, MS0056, MS0058, MS0059, MS0062, MS0064, MS0065, MS0071, MS0072, MS0073, MS0077, MS0080, MS0081, MS0082, MS0083, MS0084 (MS0007 vigente en turnos diurnos; agregadas por el usuario: MS0027, MS0050, MS0032, MS0081) + **DM0461** (Adultos, excluida por distancia; misma escuela física que el 0461 excluido en el análisis C3Z original — reconfirmada por el usuario 2026-12-13).

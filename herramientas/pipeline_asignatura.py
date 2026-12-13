@@ -13,7 +13,18 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 # convencion del proyecto: comentarios y salidas en espanol
 
 CODE = sys.argv[1] if len(sys.argv) > 1 else 'MTM'
-EXCL = {'MS0002','MS0008','MS0015','MS0023','MS0027','MS0028','MS0029','MS0031','MS0032','MS0033','MS0036','MS0038','MS0040','MS0043','MS0047','MS0050','MS0053','MS0054','MS0056','MS0058','MS0059','MS0062','MS0064','MS0065','MS0071','MS0072','MS0073','MS0077','MS0080','MS0081','MS0082','MS0083','MS0084'}
+ARCHIVO = sys.argv[2] if len(sys.argv) > 2 else 'DD-Secundaria-2026.xlsx'
+# tag de salida: 'secundaria' para el origen historico; para otro origen se deriva del nombre
+# del archivo (DD-Adultos-2026.xlsx -> 'adultos'). Las reglas propias de cada analisis se
+# reinician al cambiar de archivo origen; las generales (franjas, exclusiones acumulativas) siguen aplicando.
+TAG = 'secundaria' if ARCHIVO == 'DD-Secundaria-2026.xlsx' else re.sub(r'^DD-|-2026\.xlsx$', '', ARCHIVO).lower()
+
+EXCL = {'MS0002','MS0008','MS0015','MS0023','MS0027','MS0028','MS0029','MS0031','MS0032','MS0033','MS0036','MS0038','MS0040','MS0043','MS0047','MS0050','MS0053','MS0054','MS0056','MS0058','MS0059','MS0062','MS0064','MS0065','MS0071','MS0072','MS0073','MS0077','MS0080','MS0081','MS0082','MS0083','MS0084',
+        'DM0461'}  # C3Z/Adultos: escuela excluida por distancia (misma fisica que el 0461 del analisis original; reconfirmada por el usuario 2026-12-13)
+
+# Correccion de dato confirmada por el usuario (2026-12-13): el crudo trae 9026 LUN '18:30 A 18:05'
+# (fin anterior al inicio, ilegible); correccion vigente desde el analisis C3Z original: LUN 18:30-19:05.
+CORRECCIONES = {9026: {0: [(1110, 1145)]}}
 FR = {0:[(510,750,'MS0005')],1:[(570,750,'MS0005'),(780,900,'MT0003')],
       2:[(435,615,'MS0009'),(1050,1290,'MT0003')],3:[(1050,1290,'MT0003')],
       4:[(460,640,'MS0005'),(960,1080,'MS0004')]}
@@ -61,8 +72,7 @@ def hm(s):
     """Compatibilidad: un unico rango."""
     return hm_celdas(s)[0]
 
-ARCHIVO = 'DD-Secundaria-2026.xlsx'      # crudo tal como llega (formato de entrada definitivo)
-wb_val = openpyxl.load_workbook(ARCHIVO, data_only=True)
+wb_val = openpyxl.load_workbook(ARCHIVO, data_only=True)   # crudo tal como llega (definitivo)
 wb_font = openpyxl.load_workbook(ARCHIVO)                 # para detectar vacantes en ROJO
 ws = wb_val.worksheets[0]
 ws_font = wb_font.worksheets[0]
@@ -81,14 +91,14 @@ marcados_ilegibles: list[int] = []
 caen0 = []
 n0 = 0
 esc0 = set()
-for r in ws.iter_rows(min_row=2, values_only=True):
+for fila_i, r in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
     if r[5] is None:
         continue
     m = re.match(r'\(([^)]+)\)', str(r[5]))
     if not m or m.group(1).strip() != CODE:
         continue
     n0 += 1
-    m_esc = re.search(r'(MS\d+|MT\d+)', str(r[1]))
+    m_esc = re.search(r'(MS\d+|MT\d+|DM\d+)', str(r[1]))  # DM = escuelas de Adultos
     esc = m_esc.group(1) if m_esc else ''
     esc0.add(esc)
     ses = []
@@ -118,8 +128,9 @@ for r in ws.iter_rows(min_row=2, values_only=True):
     if not ses and not dudoso_curso:
         caen0.append((int(str(r[0])), esc, 'sin horario legible en toda la fila'))
         continue
-    # vacante cubierta en ROJO (marca del operador en la fila)
-    c_ref = ws_font.cell(row=fila_header + 1 + len(rows), column=1)
+    # vacante cubierta en ROJO (marca del operador); usa la fila fisica real de esta fila de
+    # datos (antes se calculaba por posicion relativa y derivaba si el origen tiene filas sin PID)
+    c_ref = ws_font.cell(row=fila_i, column=1)
     col = c_ref.font.color
     es_roja = bool(col and col.type == 'rgb' and isinstance(col.rgb, str) and 'FF0000' in col.rgb.upper())
     if es_roja:
@@ -130,6 +141,19 @@ for r in ws.iter_rows(min_row=2, values_only=True):
         caen0.append((int(str(r[0])), esc, f'cierre de curso ({docente})'))
         continue
     rows.append((int(str(r[0])), esc, str(r[10] or ''), ses))
+
+# correcciones de dato confirmadas por el usuario (ver CORRECCIONES): reemplazan solo el dia indicado
+for _i, (ref, esc, turno, ses) in enumerate(rows):
+    if ref in CORRECCIONES:
+        _nueva = [(d, a, b) for d, a, b in ses if d not in CORRECCIONES[ref]]
+        for _d, _rangos in CORRECCIONES[ref].items():
+            _nueva += [(_d, a, b) for a, b in _rangos]
+        rows[_i] = (ref, esc, turno, sorted(_nueva))
+        # la correccion confirmada reemplaza el dato ilegible del crudo: deja de excluir por seguridad
+        if ref in marcados_ilegibles:
+            marcados_ilegibles.remove(ref)
+        print(f'correccion de dato aplicada (confirmada por el usuario 2026-12-13): ref {ref}',
+              '->', ', '.join(f"{DIAS[d]} {f(a)}-{f(b)}" for d, a, b in sorted(_nueva)))
 print(f'P0-1: {n0} cursos / {len(esc0)} escuelas; dudosos: {dudosos or "ninguno"}')
 for ref, esc, c in caen0:
     print(f'  {ref} {esc}: {c}')
@@ -191,7 +215,7 @@ def np_dias(gr):
             tot += ss[i + 1][0] - ss[i][1]
     return len(dias), tot
 
-VIVO = f'salidas/{CODE.lower()}_secundaria_combinaciones_vivo.xlsx'
+VIVO = f'salidas/{CODE.lower()}_{TAG}_combinaciones_vivo.xlsx'
 _sd = Side(style='thin', color='CCCCCC')
 thin = Border(left=_sd, right=_sd, top=_sd, bottom=_sd)
 
@@ -255,7 +279,7 @@ def generar_catalogo(items, tomados_set, sufijo):
     R = [filas(g[3]) for g in grupos]
     ne = len(items)
 
-    L = [f'# {CODE} — DD-Secundatia-2026.xlsx (catálogo completo, sin selección propia)\n',
+    L = [f'# {CODE} — {ARCHIVO} (catálogo completo, sin selección propia)\n',
          'Reglas vigentes: franjas ocupadas **con ubicación** (`horarios_ocupados.md`); contra franja de escuela',
          'distinta se exige sin solape **y** ≥30 min de separación; empalme en la misma escuela viable; ≥30 min entre',
          'sedes; MS0007 solo turnos diurnos; MS0053 excluida permanentemente. Orden: más cursos → menos días → menos NP.\n']
@@ -291,7 +315,7 @@ def generar_catalogo(items, tomados_set, sufijo):
         L.append('| ' + ' | '.join(str(x) for x in g) + ' |')
     L += ['\n> Sin selección propia del usuario aún; regenerar con selección bajo pedido.'] if not tomados_set else ['\n> Regenerado con control de disponibilidad; marcar/desmarcar en el control y volver a correr el pipeline.']
     try:
-        with open(f'salidas/{CODE.lower()}_secundaria_combinaciones{sufijo}.md', 'w', encoding='utf-8') as fh:
+        with open(f'salidas/{CODE.lower()}_{TAG}_combinaciones{sufijo}.md', 'w', encoding='utf-8') as fh:
             fh.write('\n'.join(L) + '\n')
     except OSError as e:
         print('error escribiendo markdown:', e)
@@ -324,7 +348,7 @@ def generar_catalogo(items, tomados_set, sufijo):
         wsx.append([ref, refs3[ref][0], 'tomado (control disponibilidad PASO 4)'])
     for c in wsx[1]:
         c.font = Font(bold=True)
-    wb2.save(f'salidas/{CODE.lower()}_secundaria_combinaciones{sufijo}.xlsx')
+    wb2.save(f'salidas/{CODE.lower()}_{TAG}_combinaciones{sufijo}.xlsx')
     print(f'salidas {sufijo or "completo"}: {len(grupos)} grupos', por_t)
     return grupos, R
 
