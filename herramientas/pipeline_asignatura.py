@@ -463,7 +463,8 @@ def generar_vivo():
     wsv = wbv.active
     assert wsv is not None
     wsv.title = 'Consulta'
-    wsv['A1'] = f'Cursos elegibles ({CODE}) escribir la marca (cualquier caracter) en la columna Tomado; abajo las combinaciones que la incluyen quedan rotuladas TOMADO'
+    _prefijo = os.path.basename(ARCHIVO)[:2]   # instancia: 2 primeros caracteres del origen (DD = destino definitivo)
+    wsv['A1'] = f'Cursos elegibles ({_prefijo}-{CODE}) escribir la marca (cualquier caracter) en la columna Tomado; abajo las combinaciones que la incluyen quedan rotuladas TOMADO'
     wsv['A1'].font = Font(bold=True)
     wsv.append(['Tomado', 'Ref', 'Escuela', 'Sesiones', 'Días', 'Franjas', 'Dirección'])
     primera_curso = 3                        # fila del primer curso (despues del encabezado)
