@@ -95,6 +95,7 @@ marcados_ilegibles: list[int] = []
 caen0 = []
 n0 = 0
 esc0 = set()
+DIRS = {}   # ref -> direccion de la escuela (recordatorio en la columna F de la consulta en vivo)
 for fila_i, r in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
     if r[5] is None:
         continue
@@ -104,6 +105,7 @@ for fila_i, r in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
     n0 += 1
     m_esc = re.search(r'(MS\d+|MT\d+|DM\d+)', str(r[1]))  # DM = escuelas de Adultos
     esc = m_esc.group(1) if m_esc else ''
+    DIRS[int(str(r[0]))] = str(r[2] or '').strip()
     esc0.add(esc)
     ses = []
     dudoso_curso = False
@@ -365,12 +367,12 @@ def generar_vivo():
     wsv.title = 'Consulta'
     wsv['A1'] = 'Cursos elegibles — escribir la marca (cualquier caracter) en la columna Tomado; abajo las combinaciones que la incluyen quedan rotuladas TOMADO'
     wsv['A1'].font = Font(bold=True)
-    wsv.append(['Tomado', 'Ref', 'Escuela', 'Sesiones'])
+    wsv.append(['Tomado', 'Ref', 'Escuela', 'Sesiones', None, 'Dirección'])
     primera_curso = 3                        # fila del primer curso (despues del encabezado)
     ultima_curso = 2 + len(p3)
     for r, e, s in sorted(p3):
         ses_txt = ', '.join(f"{DIAS[d]} {f(a)}-{f(b)}" for d, a, b in s)
-        wsv.append([marcas_previas.get(r, ''), r, e, ses_txt])
+        wsv.append([marcas_previas.get(r, ''), r, e, ses_txt, None, DIRS.get(r, '')])
     wsv.append([])                           # fila en blanco separadora
     wsv.append([f'Combinaciones ({len(R_base)} grupos) — TOMADO = incluye al menos un curso marcado arriba'])
     wsv.append(['Estado', 'Grupo', 'Días', 'NP por día', 'NP semanal', 'Sesiones'])
