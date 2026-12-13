@@ -136,10 +136,13 @@ assert fila_header, 'no encontre la fila de encabezado Referencia/Ref'
 _hdr = [str(v or '').strip().lower() for v in next(ws.iter_rows(min_row=fila_header, max_row=fila_header, values_only=True))]
 _DIAS_NOMBRE = {'lunes': 'LUN', 'martes': 'MAR', 'miercoles': 'MIE', 'miércoles': 'MIE',
                 'jueves': 'JUE', 'viernes': 'VIE', 'sabado': 'SAB', 'sábado': 'SAB'}
-col_pid = next(i for i, h in enumerate(_hdr) if h.startswith('pid'))
+col_pid = next((i for i, h in enumerate(_hdr) if 'pid' in h or h.startswith('asignatura')), None)
 cols_dias = [(i, _DIAS_NOMBRE[h]) for i, h in enumerate(_hdr) if h in _DIAS_NOMBRE]
 col_turno = next((i for i, h in enumerate(_hdr) if h.startswith('turno')), None)
 col_docente = next((i for i, h in enumerate(_hdr) if 'docente' in h), None)
+col_esc = next((i for i, h in enumerate(_hdr) if h.startswith('escuela')), None)
+col_dir = next((i for i, h in enumerate(_hdr) if h.startswith('direccion')), None)
+assert col_esc is not None and col_dir is not None, 'encabezado sin Escuela/Direccion'
 DIAS = [nom for _, nom in cols_dias]
 assert col_pid is not None and cols_dias, 'encabezado sin PID ni dias'
 print(f'entrada cruda: datos desde la fila {fila_header + 1} (PID col {col_pid + 1}, dias: {", ".join(DIAS)})')
@@ -154,12 +157,13 @@ for fila_i, r in enumerate(ws.iter_rows(min_row=fila_header + 1, values_only=Tru
     if r[col_pid] is None:
         continue
     m = re.match(r'\(([^)]+)\)', str(r[col_pid]))
-    if not m or m.group(1).strip().upper() != CODE.upper():
+    pid_cod = (m.group(1) if m else str(r[col_pid])).strip().upper()
+    if pid_cod != CODE:
         continue
     n0 += 1
-    m_esc = re.search(r'(MS\d+|MT\d+|DM\d+)', str(r[1]))  # DM = escuelas de Adultos
+    m_esc = re.search(r'(MS\d+|MT\d+|DM\d+)', str(r[col_esc]))  # DM = escuelas de Adultos
     esc = m_esc.group(1) if m_esc else ''
-    DIRS[int(str(r[0]))] = str(r[2] or '').strip()
+    DIRS[int(str(r[0]))] = str(r[col_dir] or '').strip()
     esc0.add(esc)
     ses = []
     dudoso_curso = False
