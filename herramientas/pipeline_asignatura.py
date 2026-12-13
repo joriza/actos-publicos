@@ -142,6 +142,7 @@ col_turno = next((i for i, h in enumerate(_hdr) if h.startswith('turno')), None)
 col_docente = next((i for i, h in enumerate(_hdr) if 'docente' in h), None)
 col_esc = next((i for i, h in enumerate(_hdr) if h.startswith('escuela')), None)
 col_dir = next((i for i, h in enumerate(_hdr) if h.startswith('direccion')), None)
+col_rama = next((i for i, h in enumerate(_hdr) if h.startswith('rama')), None)
 assert col_esc is not None and col_dir is not None, 'encabezado sin Escuela/Direccion'
 DIAS = [nom for _, nom in cols_dias]
 assert col_pid is not None and cols_dias, 'encabezado sin PID ni dias'
@@ -152,7 +153,8 @@ marcados_ilegibles: list[int] = []
 caen0 = []
 n0 = 0
 esc0 = set()
-DIRS = {}   # ref -> direccion de la escuela (recordatorio en la columna F de la consulta en vivo)
+DIRS = {}   # ref -> direccion de la escuela (recordatorio en la columna G de la consulta en vivo)
+RAMAS = set()   # valores de la columna Rama de los cursos matched (para el tag de salida)
 for fila_i, r in enumerate(ws.iter_rows(min_row=fila_header + 1, values_only=True), start=fila_header + 1):
     if r[col_pid] is None:
         continue
@@ -163,6 +165,8 @@ for fila_i, r in enumerate(ws.iter_rows(min_row=fila_header + 1, values_only=Tru
     n0 += 1
     m_esc = re.search(r'(MS\d+|MT\d+|DM\d+)', str(r[col_esc]))  # DM = escuelas de Adultos
     esc = m_esc.group(1) if m_esc else ''
+    if col_rama is not None and r[col_rama] is not None:
+        RAMAS.add(str(r[col_rama]).strip().lower())
     DIRS[int(str(r[0]))] = str(r[col_dir] or '').strip()
     esc0.add(esc)
     ses = []
@@ -312,6 +316,11 @@ def n_empalmes(gr):
     return plenos, traslado
 
 VIVO = f'salidas/DD_{CODE}_{TAG}_combinaciones_vivo.xlsx'
+# rama real desde la columna 'Rama' (origen consolidado): el nombre lleva la rama de los cursos
+# (ej. adultos), no la del archivo; con mas de una rama en la misma corrida, cae al tag del origen
+if col_rama is not None and len(RAMAS) == 1:
+    TAG = next(iter(RAMAS))
+    VIVO = f'salidas/DD_{CODE}_{TAG}_combinaciones_vivo.xlsx'
 _sd = Side(style='thin', color='CCCCCC')
 thin = Border(left=_sd, right=_sd, top=_sd, bottom=_sd)
 
