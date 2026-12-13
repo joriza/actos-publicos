@@ -96,7 +96,7 @@ Regla de factibilidad (confirmada):
 
 ## Consolidado de vacantes (REGLA GENERAL, 2026-12-13)
 - `herramientas/consolidar.py` fusiona TODOS los archivos origen DD-*-2026.xlsx en
-  `salidas/consolidado_2026.xlsx`: una fila por vacante, campo **Rama** (Secundaria / Adultos),
+  `salidas/DD-consolidado-2026.xlsx`: una fila por vacante, campo **Rama** (Secundaria / Adultos),
   horarios normalizados a `HH:MM-HH:MM` por día, estado calculado (Disponible / Cubierta (roja) /
   Cierre de curso / Horario ilegible / Sin horario), orden por Referencia creciente sin ids
   repetidos (hoy Secundaria 3100-5999 y Adultos 9000-9317, sin colisiones).

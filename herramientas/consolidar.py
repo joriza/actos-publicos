@@ -20,7 +20,7 @@ ORIGENES = [
     ('DD-Secundaria-2026.xlsx', 'Secundaria'),
     ('DD-Adultos-2026.xlsx', 'Adultos'),
 ]
-SALIDA = os.path.join('salidas', 'consolidado_2026.xlsx')
+SALIDA = os.path.join('salidas', 'DD-consolidado-2026.xlsx')
 DIAS = ['Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes']
 
 # correcciones de dato confirmadas por el usuario (2026-12-13), en minutos:
