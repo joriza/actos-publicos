@@ -106,3 +106,9 @@ Regla de factibilidad (confirmada):
   rama (hoy: CCS), el usuario debe indicar PARA CUÁL rama evalúa, porque son excluyentes: una
   misma asignatura de otra rama se realiza otro día por separado. Nunca mezclar vacantes de
   ambas ramas en un mismo análisis.
+
+- **Ubicacion y rol del consolidado (2026-12-13)**: `DD-consolidado-2026.xlsx` vive en la **raiz**
+  del repo (no en salidas/). Es el archivo de entrada comun a todas las ejecuciones: los proximos
+  procesos (pipeline, analisis por asignatura) toman datos de ALLI, salvo pedido explicito del
+  usuario de usar otro origen. Funciona como cache compartida: regenerarlo con
+  `python -X utf8 herramientas/consolidar.py` cuando cambien los archivos DD-* origen.
