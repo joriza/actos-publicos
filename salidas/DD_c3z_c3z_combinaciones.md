@@ -1,4 +1,4 @@
-# c3z — entradas/DD-c3z-2026.xlsx (catálogo completo, sin selección propia)
+# C3Z — entradas/DD-c3z-2026.xlsx (catálogo completo, sin selección propia)
 
 Reglas vigentes: franjas ocupadas **con ubicación** (`horarios_ocupados.md`); contra franja de escuela
 distinta se exige sin solape **y** separación ≥ traslado mínimo (0' mismo edificio, 10' escuelas
@@ -7,7 +7,7 @@ Orden: más cursos → menos días → más empalmes plenos → más empalmes co
 
 ## Embudo
 ```
-PASO 0  Archivo original (asignatura c3z)   24 cursos / 8 escuelas
+PASO 0  Archivo original (asignatura C3Z)   24 cursos / 8 escuelas
 PASO 1  Limpieza (normalizar horarios)       24 cursos / 8 escuelas   (sin pérdidas)
 PASO 2  Excluir escuelas (regla general)     21 cursos    (−3 cursos)
 PASO 3  Horarios ocupados (con ubicación)     21 cursos    (−13 cursos)
