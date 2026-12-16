@@ -11,70 +11,22 @@ import sys
 
 import openpyxl
 from correcciones import CORRECCIONES
+from horarios import f, normalizar_dia
 from openpyxl import utils as oxl_utils
 from openpyxl.styles import Alignment, Font, PatternFill
 
 # convencion del proyecto: comentarios y salidas en espanol
 
 # (archivo origen, rama). A futuro: agregar la tupla nueva y nada mas.
-# Los origenes viven en entradas/.
+# Los origenes viven en entradas/. Fuente de verdad local: DD-*-Google-2026.xlsx
+# (descargadas con actualizar_origenes_web.py); los DD-*-2026.xlsx viejos quedan historicos.
 ORIGENES = [
-    ('entradas/DD-Secundaria-2026.xlsx', 'Secundaria'),
-    ('entradas/DD-Adultos-2026.xlsx', 'Adultos'),
+    ('entradas/DD-Secundaria-Google-2026.xlsx', 'Secundaria'),
+    ('entradas/DD-Adultos-Google-2026.xlsx', 'Adultos'),
+    ('entradas/DD-Tecnica-Google-2026.xlsx', 'Tecnica'),
 ]
 SALIDA = os.path.join('entradas', 'DD-consolidado-2026.xlsx')   # entrada comun/cache de ejecuciones
 DIAS = ['Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes']
-
-
-def hm_celdas(s):
-    """Extrae TODAS las sesiones de una celda de horario (mismo parser del pipeline).
-    Devuelve [(inicio, fin)] en minutos. 0 tokens = dia sin clase. Impares = ilegible."""
-    s = str(s).lower()
-    s = re.sub(r'hs\.?|\bha\b|\bde\b', ' ', s)
-    s = re.sub(r'(\d)\s*[.,]\s*(\d)', r'\1:\2', s)
-    s = re.sub(r':\s+(\d)', r':\1', s)
-    s = s.rstrip().rstrip(':')
-    toks = re.findall(r'\d{1,2}:\d{2}|\d{3,4}|\d{1,2}', s)
-    if not toks:
-        return []
-    if len(toks) % 2 != 0:
-        raise ValueError(f'horarios impares (deben venir en pares): {toks} en {s!r}')
-    vals = []
-    for x in toks:
-        if ':' in x:
-            h, mm = x.split(':')
-            vals.append((int(h), int(mm)))
-        elif len(x) >= 3:
-            vals.append((int(x[:-2]), int(x[-2:])))
-        else:
-            vals.append((int(x), 0))
-    sesiones = []
-    for i in range(0, len(vals), 2):
-        (h1, m1), (h2, m2) = vals[i], vals[i + 1]
-        if h2 < h1:
-            h2 += 12
-        sesiones.append((h1 * 60 + m1, h2 * 60 + m2))
-    return sesiones
-
-
-def f(m):
-    return f"{m // 60}:{m % 60:02d}"
-
-
-def normalizar_dia(c):
-    """Una celda cruda -> '18:30-19:05' / '18:30-19:05 + 20:00-20:40' / '' o None si ilegible."""
-    if c is None or not str(c).strip():
-        return ''
-    if not re.search(r'\d', str(c)):
-        return ''
-    try:
-        rangos = hm_celdas(c)
-    except ValueError:
-        return None
-    for a, b in rangos:
-        if a >= b or a < 300 or b > 1400 or b - a > 300:
-            return None  # fuera de rango razonable: ilegible
-    return ' + '.join(f'{f(a)}-{f(b)}' for a, b in rangos)
 
 
 def cargar(archivo, rama):
@@ -107,15 +59,21 @@ def cargar(archivo, rama):
         m_pid = re.match(r'\(([^)]+)\)', str(r[5] or ''))
         pid = m_pid.group(1).strip() if m_pid else ''
 
-        # estado: cubierta (roja) > cierre de curso > horario
+        docente = str(r[19] or '').strip()
+        cuil = str(r[20] or '').strip()   # col 21 del crudo: CUIL del ocupante si ya se cargo
+        # estado: cubierta (roja) > cierre de curso > ocupada > horario
+        # REGLA GENERAL (reglas.md, decision usuario 2026-12-15): basta UNA de las dos
+        # columnas (CUIL o Docente Designado) con dato para que el curso este OCUPADO;
+        # incluye marcas informativas como 'POSIBLE CIERRE' / 'NO CORRESPONDE'.
         col = ws_font.cell(row=fila_i, column=1).font.color
         es_roja = bool(col and col.type == 'rgb' and isinstance(col.rgb, str)
                        and 'FF0000' in col.rgb.upper())
-        docente = str(r[19] or '').strip()
         if es_roja:
             estado = 'Cubierta (roja)'
         elif 'cierre de curso' in docente.lower():
             estado = 'Cierre de curso'
+        elif cuil or docente:
+            estado = 'Ocupada (CUIL o Docente Designado)'
         else:
             estado = ''
 

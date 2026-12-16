@@ -1,0 +1,96 @@
+"""Parseo de horarios: FUENTE UNICA compartida por consolidar.py y pipeline_asignatura.py.
+
+Decision usuario 2026-12-15: las reglas de parseo no se duplican (DRY). Cualquier formato
+nuevo de celda se agrega SOLO aqui; el consolidado y el pipeline nunca divergen.
+Los rangos van en minutos desde 00:00 (ej. 18:30 -> 1110).
+"""
+import os
+import re
+from pathlib import Path
+
+DIAS_FR = {'LUN': 0, 'MAR': 1, 'MIE': 2, 'JUE': 3, 'VIE': 4, 'SAB': 5}
+
+
+def leer_franjas_ocupadas(ruta=None):
+    """Lee la tabla de horarios_ocupados.md (| Dia | Horario | Escuela |).
+    FUENTE UNICA de las franjas ocupadas (decision usuario 2026-12-15).
+    Devuelve (dict dia->[(inicio, fin, escuela)], n_filas); dias LUN=0..SAB=5, minutos."""
+    ruta = ruta or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'horarios_ocupados.md')
+    fr = {}
+    n = 0
+    try:
+        texto = Path(ruta).read_text(encoding='utf-8')
+    except FileNotFoundError as e:
+        raise FileNotFoundError(f'fuente unica de franjas ocupadas no encontrada: {ruta}') from e
+    for linea in texto.splitlines():
+        m = re.match(r'^\|\s*(LUN|MAR|MIE|JUE|VIE|SAB)\s*\|\s*(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})\s*\|\s*([A-Z]{2}\d{4})\s*\|', linea)
+        if not m:
+            continue
+        d = DIAS_FR[m.group(1)]
+        h1, m1, h2, m2 = map(int, m.groups()[1:5])
+        fr.setdefault(d, []).append((h1 * 60 + m1, h2 * 60 + m2, m.group(6)))
+        n += 1
+    if n == 0:
+        raise ValueError(f'horarios_ocupados.md sin filas parseables: {ruta}')
+    return fr, n, ruta
+
+
+def f(m):
+    """Minutos -> 'H:MM' (ej. 1110 -> '18:30')."""
+    return f"{m // 60}:{m % 60:02d}"
+
+
+def hm_celdas(s):
+    """Extrae TODAS las sesiones de una celda de horario.
+    Modelo del dato (regla del dominio confirmada por el usuario): los horarios vienen SIEMPRE
+    en pares inicio/fin, a veces 4 valores (dos sesiones en la misma celda, ej. 9033); el
+    separador depende del operador que cargo el dato ('a', '-', espacio, nada).
+    Devuelve [(inicio, fin)] en minutos. 0 tokens = dia sin clase. Impares = dato ilegible."""
+    s = str(s).lower()
+    s = re.sub(r'hs\.?|\bha\b|\bde\b', ' ', s)          # ruido tipico
+    s = re.sub(r'(\d)\s*[.,;]\s*(\d)', r'\1:\2', s)    # coma/punto/punto y coma decimal -> ':'
+    s = re.sub(r'(\d)\s*-\s*(\d)', r'\1:\2', s)        # guion como separador h:m ('12-30' -> '12:30');
+                                                       # un rango real '19:50-21:00' ya trae ':' en ambos
+                                                       # lados y queda igual tras el tokenizado
+    s = re.sub(r':\s+(\d)', r':\1', s)                 # '17: 00' -> '17:00' (espacio suelto)
+    s = s.rstrip().rstrip(':')                         # '16:' -> '16' (minutos asumidos 00)
+    toks = re.findall(r'\d{1,2}:\d{2}|\d{3,4}|\d{1,2}', s)
+    if not toks:
+        return []
+    if len(toks) % 2 != 0:
+        raise ValueError(f'horarios impares (deben venir en pares): {toks} en {s!r}')
+    try:
+        vals = []
+        for x in toks:
+            if ':' in x:
+                h, mm = x.split(':')
+                vals.append((int(h), int(mm)))
+            elif len(x) >= 3:
+                vals.append((int(x[:-2]), int(x[-2:])))
+            else:
+                vals.append((int(x), 0))
+    except ValueError as e:
+        raise ValueError(f'token de horario no numerico: {toks} en {s!r}') from e
+    sesiones = []
+    for i in range(0, len(vals), 2):
+        (h1, m1), (h2, m2) = vals[i], vals[i + 1]
+        if h2 < h1:
+            h2 += 12
+        sesiones.append((h1 * 60 + m1, h2 * 60 + m2))
+    return sesiones
+
+
+def normalizar_dia(c):
+    """Una celda cruda -> '18:30-19:05' / '18:30-19:05 + 20:00-20:40' / '' o None si ilegible."""
+    if c is None or not str(c).strip():
+        return ''
+    if not re.search(r'\d', str(c)):
+        return ''
+    try:
+        rangos = hm_celdas(c)
+    except ValueError:
+        return None
+    for a, b in rangos:
+        if a >= b or a < 300 or b > 1400 or b - a > 300:
+            return None  # fuera de rango razonable: ilegible
+    return ' + '.join(f'{f(a)}-{f(b)}' for a, b in rangos)
