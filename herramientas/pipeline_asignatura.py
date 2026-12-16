@@ -1,5 +1,5 @@
 """Pipeline por asignatura(s) sobre un origen DD-*-*.xlsx (version validada en NTI/IAF).
-Reglas: exclusion acumulativa de escuelas + MS0007 solo diurna (turno V/N o sesion >= 19:00);
+Reglas: exclusion acumulativa de escuelas; MS0007 sin restriccion de turno (el usuario la quito 2026-12-17 junto con DM0461 de las excluidas por distancia);
 franjas con ubicacion (sin solape y separacion >= traslado minimo entre escuelas distintas:
 0' mismo edificio, 10' cercanas, 30' general); orden mas cursos -> menos dias -> mas empalmes
 plenos -> mas empalmes con traslado -> menos NP.
@@ -19,6 +19,7 @@ import sys
 import time
 
 import openpyxl
+from coords import traslado_txt
 from correcciones import CORRECCIONES
 from horarios import f, hm_celdas, leer_franjas_ocupadas
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -74,8 +75,10 @@ def asegurar_origen_fresco(archivo):
 
 
 EXCL = {'MS0002','MS0008','MS0015','MS0023','MS0027','MS0028','MS0029','MS0031','MS0032','MS0033','MS0036','MS0038','MS0040','MS0043','MS0047','MS0050','MS0053','MS0054','MS0056','MS0058','MS0059','MS0062','MS0064','MS0065','MS0071','MS0072','MS0073','MS0077','MS0080','MS0081','MS0082','MS0083','MS0084'}  # exclusion acumulativa general
-# DM0461: excluida por distancia 2026-12-13 (misma fisica que el 0461 del analisis original);
-# el usuario la QUITO de las exclusiones 2026-12-15 y vuelve a participar del catalogo.
+# DM0461: hubo exclusion por distancia (2026-12-13, revocada 2026-12-15). POLÍTICA (usuario
+# 2026-12-17): MS0007 y DM0461 SIN ningun tipo de exclusion mientras tenga cursos tomados en
+# esa escuela; si justifica el viaje lo valora el (un empalme con cero tiempos muertos lo
+# justificaria mas). No re-agregar a EXCL ni restricciones de turno sin orden directa.
 EXCL |= {'DM0455', 'DM0457'}  # excluidas a nivel general (usuario, 2026-12-14)
 
 # escuelas que funcionan en el mismo edificio: traslado 0 entre cualquiera de sus miembros (empalme
@@ -84,6 +87,7 @@ MISMO_EDIFICIO = [
     frozenset({'DM0459', 'DM0465', 'MS0005'}),   # Rawson 4541, Parque San Martin
     frozenset({'MS0001', 'DM0456'}),             # Maestro Gonzalez N.7, Merlo
     frozenset({'DM0466', 'MS0016'}),             # Rosas e/ Jujuy, Merlo
+    frozenset({'DM0461', 'MS0007'}),             # Curupayti 714, Merlo (usuario 2026-12-17)
 ]
 
 # pares de escuelas realmente cercanas (menos de 5 cuadras, a pie menos de 10 min): entre ellas el
@@ -331,11 +335,10 @@ def procesar(code, D, archivo):
     rows = [(p['ref'], p['esc'], p['turno'], p['ses']) for p in parsed if not p['causa']]
     p2 = []
     caen2 = []
-    for ref, esc, turno, ses in rows:
+    for ref, esc, _turno, ses in rows:
         if ref in marcados_ilegibles:
             caen2.append((ref, esc, 'horario ilegible (excluido por seguridad, revisar dato)'))
             continue
-        nocturna = any(a >= 19 * 60 for _, a, _ in ses)
         p_row = next(p for p in parsed if p['ref'] == ref)
         if p_row['ocupado']:
             # regla general (decision usuario 2026-12-15): basta UNA de las dos columnas con dato;
@@ -346,8 +349,6 @@ def procesar(code, D, archivo):
             caen2.append((ref, esc, f'curso ocupado ({motivo} con dato)'))
         elif esc in EXCL:
             caen2.append((ref, esc, 'escuela excluida (regla general)'))
-        elif esc == 'MS0007' and (turno in ('V', 'N') or nocturna):
-            caen2.append((ref, esc, 'MS0007 solo turnos diurnos (sesion nocturna)'))
         else:
             p2.append((ref, esc, ses))
     print(f'P2: quedan {len(p2)} (caen {len(caen2)})')
@@ -464,13 +465,16 @@ def procesar(code, D, archivo):
         wsv['A1'] = f'({_prefijo}-{code}) {len(p3)} elegibles, {len(esc0)}/{esc_p2} escuelas, {n0} cursos - {len(R_base)} combinaciones ({resumen_t})'
         wsv['A1'].font = Font(bold=True)
         wsv['A2'] = 'Escribir la marca (cualquier caracter) en la columna Tomado; abajo las combinaciones que la incluyen quedan rotuladas TOMADO'
-        wsv.append(['Tomado', 'Ref', 'Escuela', 'Sesiones', 'Días', 'Franjas', 'Dirección'])
+        wsv.append(['Tomado', 'Ref', 'Escuela', 'Sesiones', 'Días', 'Franjas', 'Dirección', 'Traslado'])
         primera_curso = 4                        # fila del primer curso (despues del resumen, la instruccion y el encabezado)
         ultima_curso = 3 + len(p3)
+        sin_traslado = sorted({e for _, e, _ in p3 if not traslado_txt(e)})
+        if sin_traslado:
+            print(f'ATENCION: escuelas de elegibles sin coordenadas (traslado vacio, aportar a mano): {", ".join(sin_traslado)}')
         for r, e, s in sorted(p3):
             ses_txt = ', '.join(f"{DIAS_BASE[d]} {f(a)}-{f(b)}" for d, a, b in s)
             dias_txt = ', '.join(DIAS_BASE[d] for d in sorted({d for d, _, _ in s}))
-            wsv.append([marcas_previas.get(r, ''), r, e, ses_txt, dias_txt, len(s), DIRS.get(r, '')])
+            wsv.append([marcas_previas.get(r, ''), r, e, ses_txt, dias_txt, len(s), DIRS.get(r, ''), traslado_txt(e)])
         wsv.append([])                           # fila en blanco separadora
         wsv.append([f'Combinaciones ({len(vivos)} grupos) — TOMADO = incluye al menos un curso marcado arriba'])
         wsv.append(['Estado', 'Grupo', 'Días', 'NP por día', 'Empalmes', 'NP semanal', 'Sesiones'])
@@ -494,7 +498,7 @@ def procesar(code, D, archivo):
             row[0].font = Font(bold=True)        # columna de estado, bien visible
             for c in row:
                 c.border = thin
-        for col, w in zip('ABCDEFG', [10, 22, 17, 34, 10, 12, 80], strict=True):   # B y C a 2/3 para pantalla de telefono
+        for col, w in zip('ABCDEFGH', [10, 22, 17, 34, 10, 12, 80, 13], strict=True):   # B y C a 2/3 para pantalla de telefono
             wsv.column_dimensions[col].width = w
         for row in wsv.iter_rows(min_row=primera_curso, max_row=ultima_curso):
             row[0].fill = PatternFill('solid', fgColor='FFF2CC')
