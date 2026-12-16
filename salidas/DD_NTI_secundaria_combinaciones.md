@@ -1,4 +1,4 @@
-# NTI — entradas/DD-consolidado-2026.xlsx (catálogo completo, sin selección propia)
+# NTI — 6 elegibles, 27 escuelas, 15 tras exclusiones, 39 cursos - 47 combinaciones (de 1: 6, de 2: 14, de 3: 16, de 4: 9, de 5: 2)
 
 Reglas vigentes: franjas ocupadas **con ubicación** (`horarios_ocupados.md`); contra franja de escuela
 distinta se exige sin solape **y** separación ≥ traslado mínimo (0' mismo edificio, 10' escuelas

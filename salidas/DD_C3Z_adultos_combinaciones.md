@@ -1,4 +1,4 @@
-# C3Z — entradas/DD-consolidado-2026.xlsx (catálogo completo, sin selección propia)
+# C3Z — entradas/DD-Adultos-2026.xlsx (catálogo completo, sin selección propia)
 
 Reglas vigentes: franjas ocupadas **con ubicación** (`horarios_ocupados.md`); contra franja de escuela
 distinta se exige sin solape **y** separación ≥ traslado mínimo (0' mismo edificio, 10' escuelas
