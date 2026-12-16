@@ -32,9 +32,12 @@ paquetes obligatorios.
    franja es viable (sin traslado). **El solape de ocupación nunca se relaja; solo el traslado**
    es afinable cuando existan tiempos reales.
 6. **Exclusiones de escuelas — regla general acumulativa** (persisten entre asignaturas,
-   planillas y sesiones; lista completa en `reglas.md`). **MS0007 solo vale en turnos diurnos**
-   (sesión nocturna o turno V/N = excluida). **DM0461 volvió al catálogo** (2026-12-15); la regla
-   del comodín 0465 fue **eliminada** (2026-12-15).
+   planillas y sesiones; lista completa en `reglas.md`). **MS0007 y DM0461 SIN ningún tipo de
+   exclusión mientras el docente tenga cursos tomados en esa escuela** (2026-12-17: fuera de
+   excluidas por distancia, MS0007 vale en todos los turnos, sin restricción nocturna; son el
+   mismo establecimiento físico, Curupaytí 714). El usuario valora si justifica el viaje — un
+   empalme con cero tiempos muertos lo justificaría aún más. La regla del comodín 0465 fue
+   **eliminada** (2026-12-15).
 7. **Disponibilidad — curso ocupado (2026-12-15, regla general)**: basta que **CUIL o Docente
    Designado** tenga dato (una de las dos). El texto de Docente Designado que no es un docente
    (ej. `POSIBLE CIERRE`, `no corresponde`) también ocupa desde que se eliminó el comodín.
@@ -94,7 +97,10 @@ Genera `salidas/27DD_<CODIGO>_<TAG>_comb_vivo[_sim].xlsx` con: leyenda A1 (elegi
 cursos, combinaciones con desglose), cursos elegibles arriba y catálogo de combinaciones abajo
 (las de a 1 no se listan). Prefijo `27DD` = año de la celda A1 del origen + "Destino Definitivo";
 el `_sim` solo aparece con `EXCL_CURSOS_SIM=refs` (simulación no permanente que quita cursos).
-El markdown ya no se genera: el `_vivo.xlsx` contiene todo (decisión 2026-12-15).
+El markdown ya no se genera: el `_vivo.xlsx` contiene todo (decisión 2026-12-15). **Columna
+"Traslado" (2026-12-17)**: en el bloque de cursos, tiempo estimado domicilio→escuela con recargo
+de tráfico urbano ×2 (`coordenadas` de `entradas/escuelas_coords.json`; sin coords = celda vacía
+y aviso en pantalla).
 
 **Consulta en vivo (PASO 4)**: en cada corrida el pipeline genera el `_vivo.xlsx`: una sola hoja
 con los cursos elegibles arriba (columna **"Tomado"** para marcar con cualquier caracter los
@@ -109,6 +115,18 @@ del origen usado (todas las columnas y formatos; última versión por origen).
 
 **Regresión**: `python herramientas/prueba_regla_ocupacion.py` (con el Python 3.11) valida la
 regla de ocupación y el sufijo `_sim`; falla con exit ≠ 0 si la regla se rompe.
+
+`herramientas/coords.py` + `entradas/escuelas_coords.json`: **fuente única de coordenadas** (DRY).
+Resuelve los enlaces "Ubicación en Maps" de los orígenes una sola vez (haversine para distancias;
+supuestos calibrables arriba del módulo: `KM_POR_HORA=40`, `MIN_BASE=3`, `RECARGO_TRAFICO=2.0`).
+Los enlaces que no exponen coordenadas se aportan a mano (entradas `modo: usuario`). CLI:
+`python herramientas/coords.py [--verificar COD1,COD2] <origenes.xlsx>` (verificar lista escuelas
+de elegibles sin coordenadas).
+
+`herramientas/generar_agenda.py` regenera `horarios_ocupados.xlsx` (STANDARD confirmado:
+tres hojas — `Agenda`, `Cuadro` y `Distancias`, esta última derivada automáticamente de
+`horarios_ocupados.md` + `escuelas_coords.json`). Con el Excel cerrado:
+`python -X utf8 herramientas/generar_agenda.py [PASO]`.
 
 **Limpieza automática del crudo**: salta las filas de notas del encabezado; excluye con causa
 visible las **vacantes en ROJO** (cubiertas, marca del operador), las filas con **"Cierre de
@@ -127,6 +145,7 @@ tolera los formatos que deja cada operador de carga (`hs` pegado, coma/punto dec
 |---|---|
 | `reglas.md` | Reglas completas, hallazgos y pendientes |
 | `horarios_ocupados.md` | **Fuente única** de los bloques ocupados (día, horario, escuela) |
+| `entradas/escuelas_coords.json` | **Fuente única de coordenadas** (domicilio + escuelas; lat/lng por código, `modo: auto` desde enlaces goo.gl o `modo: usuario` aportadas a mano) |
 | `ejemplo_formato_cuadro.md` | Plantilla del formato de tabla |
 | `especificacion_listado_pares_sin_mier_jue.md` | Especificación C3Z (S1-S22) |
 | `especificacion_nti_combinaciones_seleccion.md` | Especificación NTI con selección (S1-S25) |
