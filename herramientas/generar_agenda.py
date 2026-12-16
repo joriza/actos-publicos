@@ -1,7 +1,11 @@
 """Agenda semanal del docente en Excel: FUENTE UNICA horarios_ocupados.md (DRY).
 
-Genera horarios_ocupados.xlsx (STANDARD: grilla de 30 min, bloques fusionados y centrados,
-columnas LUN-VIE al doble de ancho). PASO opcional distinto de 30 genera horarios_ocupados_<PASO>min.xlsx.
+Genera horarios_ocupados.xlsx (STANDARD con TRES hojas: 'Agenda' (grilla de 30 min, bloques
+fusionados y centrados, LUN-VIE al doble de ancho), 'Cuadro' (texto Dia|Horario|Escuela) y
+'Distancias' (domicilio -> escuelas que alimentan el tiempo ocupado, derivada del md +
+coords/escuelas_coords.json — REGLA usuario 2026-12-17: mantener relacion automatica con las
+escuelas ocupadas; sin coords = fila 'sin coords' con aviso en pantalla)).
+PASO opcional distinto de 30 genera horarios_ocupados_<PASO>min.xlsx.
 Uso: python -X utf8 herramientas/generar_agenda.py [PASO]   (default 30)
 Regenerar SIEMPRE tras cambiar el md (con el Excel cerrado).
 """
@@ -10,6 +14,7 @@ import os
 import sys
 
 import openpyxl
+from coords import haversine_km, traslado_min
 from horarios import leer_franjas_ocupadas
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
@@ -132,6 +137,55 @@ def main():
     ws2.column_dimensions['B'].width = 14
     ws2.column_dimensions['C'].width = 10
 
+    # hoja 3: distancias desde el domicilio a las escuelas que alimentan el tiempo ocupado.
+    # REGLA (usuario 2026-12-17): esta hoja mantiene relacion automatica con las escuelas del
+    # md (se deriva de fr + escuelas_coords.json; si una escuela no tiene coords, fila con aviso).
+    import coords as _coords
+    datos = _coords.cargar()
+    dias_por_esc = {}
+    bloques = {}
+    for d in range(6):
+        for _a, _b, e in fr.get(d, []):
+            dias_por_esc.setdefault(e, set()).add(DIAS[d])
+            bloques[e] = bloques.get(e, 0) + 1
+    ws3 = wb.create_sheet('Distancias')
+    ws3['A1'] = 'Distancias del domicilio a las escuelas que alimentan el tiempo ocupado'
+    ws3['A1'].font = Font(bold=True, size=13)
+    ws3['A2'] = ('Derivada de horarios_ocupados.md + escuelas_coords.json (recargo urbano x2). '
+                 'Regenerar tras cada cambio: python herramientas/generar_agenda.py')
+    ws3['A2'].font = Font(italic=True, size=9)
+    for j, h in enumerate(('Escuela', 'Días', 'Viajes/sem', 'Bloques', 'Distancia', 'Nominal', 'Ajustado'), start=1):
+        c = ws3.cell(row=4, column=j, value=h)
+        c.font = Font(bold=True)
+        c.border = borde
+        c.fill = fill
+    fila3 = 5
+    sin_coords = []
+    lat0, lng0 = _coords.DOMICILIO
+    for e in sorted(dias_por_esc):
+        c1 = ws3.cell(row=fila3, column=1, value=e)
+        c2 = ws3.cell(row=fila3, column=2, value=', '.join(sorted(dias_por_esc[e], key=DIAS.index)))
+        c3 = ws3.cell(row=fila3, column=3, value=len(dias_por_esc[e]))   # viajes = dias distintos
+        c3b = ws3.cell(row=fila3, column=4, value=bloques[e])
+        cc = datos['escuelas'].get(e)
+        if cc:
+            k = haversine_km(lat0, lng0, cc['lat'], cc['lng'])
+            c4 = ws3.cell(row=fila3, column=5, value=f'{k:.1f} km')
+            c5 = ws3.cell(row=fila3, column=6, value=f"{round(k / _coords.KM_POR_HORA * 60 + _coords.MIN_BASE)}'")
+            c6 = ws3.cell(row=fila3, column=7, value=f"{traslado_min(k)}'")
+        else:
+            sin_coords.append(e)
+            c4 = ws3.cell(row=fila3, column=5, value='sin coords')
+            c5, c6 = ws3.cell(row=fila3, column=6, value='—'), ws3.cell(row=fila3, column=7, value='—')
+        for c in (c1, c2, c3, c3b, c4, c5, c6):
+            c.border = borde
+        fila3 += 1
+    ws3.cell(row=fila3 + 1, column=1,
+             value=f'{len(dias_por_esc)} escuelas · coordenadas: escuelas_coords.json · recargo urbano x{_coords.RECARGO_TRAFICO:g}')
+    ws3.cell(row=fila3 + 1, column=1).font = Font(italic=True, size=9)
+    for col, w in zip('ABCDEFG', [10, 14, 10, 9, 11, 10, 10], strict=True):
+        ws3.column_dimensions[col].width = w
+
     wb.save(salida)
     print(f'agenda ({paso} min): {salida}')
     print(f'  {n} bloques desde {os.path.basename(ruta)}; {n_celdas} celdas de {paso} min marcadas ocupadas')
@@ -139,6 +193,7 @@ def main():
         print(f'  {n_fusiones} bloques fusionados (celda unica centrada por bloque)')
     total = sum(b - a for franjas in fr.values() for a, b, _e in franjas)
     print(f'  ocupacion total: {total} minutos/semana')
+    print(f'  hoja Distancias: {len(dias_por_esc)} escuelas ocupadas' + (f'; SIN coords: {", ".join(sin_coords)}' if sin_coords else ''))
 
 
 if __name__ == '__main__':
