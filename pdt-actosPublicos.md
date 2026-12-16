@@ -1,0 +1,232 @@
+Está bien el cuadro y guardarlo en archivo.
+Una ligera correccion. Las sesiones deben tener los datos en orden cronológico por dia de la semana, y a igual dia por horario.
+Por ejemplo el grupo 9026+9029 la sesion debe ser
+LUN 18:30-19:05 + LUN 19:40-20:15 + MAR 19:40-20:15 + MAR 21:40-22:15 
+
+
+Necesito ajustar el tiempo no productivo.
+Para el grupo 9026+9030
+En las sesiones, el dia lunes tengo tiempo muerto de 19:05 a 21:hs que totalizan 115min pero solo refleja 30min.
+Debo modificar el traslado, que queda incluido en tiempo muerto.
+consulte cualquier duda antes de procesar.
+
+
+Vamos por partes que hay muchas cosas nuevas por definir y/o añadir a las especificaciones.
+curso 3455 El nombre de día no debe estar dentro de la celda del horario, es una redundancia innecesaria.
+curso 3442 si no figuran minutos asumir horas redondas, con minuto en 00
+
+
+Cuando se cambia de archivo origen, la restriccion de escuelas sigue presente, pero la restriccion de dias y horarios inicia de cero, sin restricciones. Es que solo si cambio de domicilio, las escuelas lejanas seguiran siendolo, en cambio los horarios son mucho mas dinámicos por diversas cuestiones.
+1. Errores / inconsistencias de carga (los corrijo con lo pactado, salvo que digas lo contrario)
+De acuerdo con la correccion propuesta.
+2. Diferencias estructurales respecto de C3Z (no errores, pero cambian el análisis)
+Si. el conjunto es mucho mas heterogeneo, como le había contado antes, aqui hay mas cantidad y tambien mas combinaciones.
+3. Observaciones inconsistentes — necesito tu criterio
+Las modalidades no influyen, es solo informativo, solo las observaciones de posible cierre, que hacen que sean comodines a utilizar solo si son estrictamente necesarios.
+El traslado de 30 min siempre está vigente, salvo que en algun momento indique alguna particularidad.
+realice cualquier pregunta que surja antes de procesar.
+
+Excluya las siguientes escuelas.
+0071MS0036
+0071MS0040
+0071MS0056
+0071MS0058
+0071MS0065
+0071MS0072
+0071MS0083
+antes de continuar deme listado de escuela y direccion de las que todavia quedan vigentes
+
+actualice las especificciones y la documentacion
+documente las escuelas excluidas
+
+Horarios ocupados, tomados con otras asignaturas. No importa cuales, lo importante es que son horarios ocupados. Debe contabilizar el traslado el traslado.
+Lunes de 8.30 a 12.30
+Martes de 9.30 a 15.00
+Miercoles de 7.15 a 10.15
+Miercoles de 17.30 a 21.30
+Jueves de 17.30 a 21.30
+Viernes de 7.40 a 10.40
+Viernes de 16.00 a 18.00
+
+Agregue a escuelas excluidas a nivel general.
+0071MS0033
+0071MS0054
+0071MS0064
+0071MS0080
+0071MS0082
+0071MS0084
+
+Agregue a escuelas excluidas a nivel general.
+0071MS0028
+0071MS0073
+
+Agregue a escuelas excluidas a nivel general.
+MS0038
+MS0043
+MS0059
+MS0062
+MS0077
+
+Agregue a escuelas excluidas a nivel general.
+MS0008
+MS0015
+
+
+Consulta.
+Creo que primero debería detallar el tiempo ocupado.
+Por ejemplo los viernes de 16 a 18 es en la escuela MS0004 que hoy si hubiera un curso en la misma escuela que finalice 16hs quedaría excluido porque no se conoce como están ocupados esos horarios.
+Le parece que le pase detalles? eso elimina en algunos pocos casos la suposicion de un traslado que hoy no es posible, solo se suponen traslados.
+
+Estes es el detalle de mi tiempo ocupado, guardelo en archivo, suele cambiar pero poco en el tiempo.
+Antes de procesar sonsulte dudas o inconsistencias para ajustarlo
+vie 16:00-18:00 MS0004
+lun 08:30-12:30 MS0005
+mar 09:30-12:30 MS0005
+vie 07:40-10:40 MS0005
+mie 17:30-21:30 MT0003
+jue 17:30-21:30 MT0003
+mie 07:15-10:15 MS0009
+mar 13:00-15:00 MT0003
+
+0071DM0466
+
+Agregue a escuelas excluidas a nivel general.
+0071MS0027
+0071MS0050
+
+
+Lleve los cambios a main.
+genere una nueva rama para trabajar.
+esta ultima rama no la borre, queda de resguardo, luego depuraremos ramas, mejor tener copias de seguridad.
+
+
+Ahora vamos a simplificar una tarea de limpieza de dato que realizaba previamente de forma manual.
+el arcivo origen manual lo he renombrado a DD-Secundaria-2026-ant.xlsx, solo como referencia, si necesita consultarse.
+el nuevo archivo origen está en bruto como me llega, ese formato será de ahora en adelante los archivos de entrada de datos.
+analicelo para realizar la limpieza automaticamente.
+antes de proceder realice todas las consultas que necesite para evitar ambiguedades o resolver dudas.
+
+
+no llego a comprenderlo del todo.
+En el momento de la eleccion solo podré tener un excel, tal vez solo un google sheet.
+Con lo cual necesito poder tener toda la logica en un archivo excel. Uno por cada materia
+
+
+Ayudeme a evaluar una alternativa para el acto de seleccion de cursos, que considero mas sencilla y necesito que me diga pros y contras.
+En la propia planilla que hoy es de combinaciones.
+agregue una primer columna, que luego contendrá la marca de curso tomado antes que yo.
+luego coloque los mismos datos que hoy son cursos elegibles unicos, eso pasaría a ser como un cabecera de planilla y eso cursos unicos ya no se necesitan al final del archivo.
+Luego van los mismos datos que hoy tiene la planilla de combinaciones.
+-
+la logica de la propia planilla debe ser.
+si en la primera parte, donde estan los cursos unicos la primer columna deja de estar vacía porque le coloco una marca (cualquier caracter para hacerlo mas sencillo)
+en la segunda parte, las de combianciones, todas aquellas combianciones que incluyan curso seleccionados, ya no se muestran, o como alternativa, al menos que se coloreen de otra forma.
+-
+así en una simple planilla excel, planificada de antemano, me ayuda a ir excluyendo opciones de forma rápida y fácil. ya que cada curso excluido solo achica las opciones posibles.
+antes procesar consulte cualquier ambiguedad o dato faltante.
+
+
+En la segunda parte de la planilla, donde están las combinaciones.
+Si la columna agregada, la primera, se marca de forma lo mas visible posible, cuando esa fila contiene al menos un curso de los seleccionados en la primera parte?
+de esa forma se podría realizar solo con funciones propias de una planilla de calculo como find o similares.
+Y no se necesita recurrir a autofiltros ni macros, logica compliacada para una planilla complementaria, que solo sirve una vez. 
+Al ser una planilla importante, considero que ser agil y sencilla es mas importante que ser detallada, solo marcar lo que se necesita excluir.
+
+
+Las pruebas rapidas indican que la planilla funciona bien.
+solo un pequeño ajuste.
+que la columna para indicar que está tomado ese curso sea la primer columna. desplazando todo el conjunto de la primera parte, una columna hacia la derecha.
+
+
+Ahora tiene 2 documentos origen, en el futuro habrá mas.
+necesito que lo consolide en un solo archivo excel, ya limpio y normalizado, lo utilizaré como una verificacion manual en casos muy puntuales.
+Los archivos origen son DD-Adultos-2026.xlsx y DD-Secundaria-2026.xlsx, donde pertenecen a las ramas Adultos y Secundaria respectivamente.
+Ese es un campo que debe contener el archivo consolidado, porque puede haber asignaturas que tengan el mismo codigo, pero si pertenecen a otra rama se realizan en otro día por separado.
+El orden de las columnas del archivo excel consolidado debe ser por id creciente, no debería haber numeros repetidos.
+De ahora en adelante, al solicitar que se evalue para una determinada asignatura, si en el consolidado existe para mas de una rama se debe solicitar que se indique para cual de ellas, porque son excluyentes.
+
+
+Agregue a escuelas excluidas a nivel general.
+DM0455
+DM0457
+
+Escuelas que funcionan en el mismo edificio, no necesitan tiempo de traslado.
+DM0465-DM0459-MS0005
+MS0001-DM0456
+DM0466-MS0016
+
+Están muy cerca, con 10 minutos de traslado sobra tiempo
+MS0075-MS0006
+DM0456-MS0025
+MS0013-MS0005
+MT0004-MS0005
+MT0004-MS0001
+MS0046-MS0048
+MS0045-MS0048
+
+Verifique que las escuelas que funcionan en el mismo edificio tienen la misma relacion de cercania con otras formando combinación.
+
+JORIZA, [14/12/2026 15:21]
+https://joriza.github.io/llm-wiki/python-practico/resumen-programar-bien-pep8-linters-formatters-y-git-hooks.html
+
+
+NTI — 6 elegibles, 27 escuelas, 15 tras exclusiones, 39 cursos - 47 combinaciones (de 1: 6, de 2: 14, de 3: 16, de 4: 9, de 5: 2)
+Cursos elegibles (DD-NTI) escribir la marca (cualquier caracter) en la columna Tomado; abajo las combinaciones que la incluyen quedan rotuladas TOMADO
+
+
+(DD-NTI) 6 elegibles, 27/15 escuelas, 39 cursos - 47 combinaciones (de 5: 2, de 4: 9, de 3: 16, de 2: 14)
+Escribir la marca (cualquier caracter) en la columna Tomado; abajo las combinaciones que la incluyen quedan rotuladas TOMADO
+
+
+Necesito hacer una simulacion con distitas variantes, pero solo para esta ejecucion, no son permanentes.
+Genere el archivo de salida con un nombre distinto.
+Recalcule NTI con el archivo de entrada llamado DD-Secundaria-2026_simu.xlsx
+El archivo de salida tambien debe tener un nombre distinto.
+Los cursos con dato en la columna cuil significa que ese curso ya no está disponible
+
+
+Que bueno que puedas procesar los datos directamente de la publicacion web.
+Los nombres de mantienen.
+Si puedes leer el nombre del documento, que es: 5️⃣ Secundaria - Vacantes Destino Definitivo 2027
+Tiene la palabra secundaria y el prefijo DD sale de las palabras Destino Definitivo.
+Como tambien figura el año se podria agregar un prefijo de todo lo definido 27 que sale de los 2 ultimos digitos del año.
+Recuerde en memoria permanente ambos formatos de entrada, porque puede pasar que no esté disponible el archivo online y se deba procesar con la copia local que disponga.
+
+
+Consulta.
+Yo pensé que descargaba los datos y luego precesaba de las copias locales.
+si no es así, por que ha generado estos archivos locales?
+Y despues de todo, para procesar mas de una asignatura, en una misma ejecucion, no sería mas eficiente?
+Lo mas pronto que cambian los datos es cada 24hs, teniendo ese recaudo, si no ha pasado un tiempo prudencial desde la ultima verificacion en la web, utilizar los datos locales hace que el proceso sea mas rápido, sobretodo si se guardan los datos luego de la limpieza.
+
+
+Una aclaración.
+Aunque en general tiene ambos datos para considerar un curso ocupado.
+Si la columna cuil o la columna docente designado tiene datos, con una de ellas es suficiente para considerarlo ocupado.
+por favor luego de culminar estas tareas, verifique en las 3 ramas, si se produce que solo una de las 2 celdas tiene datos, lo normal es que sean 2, pero he encontrado erroes
+
+
+Hay un cambio en mi disponibilidad horaria.
+He tomado los cursos 9033 y 9035 de Adultos, con lo cual ahora pasan a conformar mi horario ocupado.
+Actualiza de forma permanente mi nueva disponibilidad, aviso si cambia.
+Lista mis nuevos horarios ocupados.
+
+
+Consulta. hay otro tipo de datos que estén duplicados en el proyecto, que puedan provocar divergencias, como ha sucedido con los horarios ocupados?
+
+
+Recuerdas que con mis horarios ocupados se había creado un archivo excel, por ejemplo para turnos médicos?
+ese archivo está actualizado?
+cual el el full path de ese archivo?
+
+
+Genere cada 30 min y que cada cursor tenga el grupo de celdas con "Agrupar y centrar" y que esté alineado entre superior e inferior, con el texto en una sola celda en el centro de cada bloque.
+
+Consulta. que es comprensión con walrus
+
+
+Ahora que hay datos de origen para 3 ramas.
+Dame el total por asignatura de mayor a menor, si están mas de una rama, dame el total con indicacion sintetica de cuantos en cada rama.
+Si guardas un consolidado actualizado, me parace que de allí sale facilmente.
+
+-

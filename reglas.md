@@ -19,8 +19,11 @@
 6. **Misma sede, mismo día**: sesiones contiguas permitidas (fin = inicio, sin traslado). Solapamiento prohibido.
 7. **Sedes distintas, mismo día**: mínimo **30 min** de traslado (aproximación uniforme; luego se afinarán tiempos reales por par de sedes). Más tiempo no penaliza.
 8. **Tiempos muertos en la misma sede**: permitidos, sin tope definido aún (pendiente definir máximo aceptable).
-9. **Escuela 0465** (cursos 9037–9040, "POSIBLE CIERRE"): comodín, usar SOLO en última instancia, si completa alguna pareja.
-10. **Escuela 0461** (cursos 9033, 9034, 9035): **EXCLUIDA** — es la que más lejos queda.
+9. **Escuela 0465** (cursos 9037–9040, "POSIBLE CIERRE"): la regla del comodín fue ELIMINADA
+   (2026-12-15). Con la regla general de disponibilidad, `POSIBLE CIERRE` en Docente Designado
+   ocupa el curso: 9037–9040 caen como ocupados.
+10. **Escuela 0461** (cursos 9033, 9034, 9035): la exclusión por distancia fue revertida
+    (2026-12-15, vuelve al catálogo); hoy esos cursos están ocupados por CUIL cargado en la web.
 11. **MIÉRCOLES ACTIVO** (fue excluido y se reactivó): los grupos pueden incluir sesiones de miércoles; el patrón preferido del usuario son grupos tipo 9022+9042+9043+9044 que abarcan varios días, incluido el miércoles.
 12. Todos los cursos tienen el mismo peso (aún).
 
@@ -110,7 +113,9 @@ Regla de factibilidad (confirmada):
 4. Geografía real de las sedes para ordenar dentro de cada día.
 5. Índice por curso (curso → sus mejores combinaciones) para consulta en vivo.
 6. Horarios ocupados: ver sección propia arriba — REGLA GENERAL para todas las asignaturas; el usuario los ajustará según cambien sus compromisos.
+    - **Regla permanente (2026-12-15):** `horarios_ocupados.md` SOLO se modifica por orden directa del usuario. Los CUIL cargados en la web son evidencia de ocupación de cursos, nunca fuente de horarios ocupados del docente. Si se detecta el CUIL del usuario (20217355827) en cursos que el usuario no informó, NO actualizar horarios ocupados: informarlo de inmediato como dato importante (integridad de datos: sus datos primero). La coincidencia de prefijo/dígito verificador al enmascarar CUILs no es prueba de identidad — verificar el valor completo.
 7. Escuelas lejanas: se acumulan a medida que el usuario las detecta — REGLA GENERAL acumulativa, 34 escuelas (33 MS/MT + DM0461 de Adultos):
+   - **La lista vigente es la del codigo**: constante `EXCL` en `herramientas/pipeline_asignatura.py`. Esta lista en el doc es informativa y puede quedar atras — ante discrepancia, manda el codigo.
    - Lista completa: MS0002, MS0008, MS0015, MS0023, MS0027, MS0028, MS0029, MS0031, MS0032, MS0033, MS0036, MS0038, MS0040, MS0043, MS0047, MS0050, MS0053, MS0054, MS0056, MS0058, MS0059, MS0062, MS0064, MS0065, MS0071, MS0072, MS0073, MS0077, MS0080, MS0081, MS0082, MS0083, MS0084 (MS0007 vigente en turnos diurnos; agregadas por el usuario: MS0027, MS0050, MS0032, MS0081) + **DM0461** (Adultos, excluida por distancia; misma escuela física que el 0461 excluido en el análisis C3Z original — reconfirmada por el usuario 2026-12-13).
 
 ## Consolidado de vacantes (REGLA GENERAL, 2026-12-13)
@@ -125,6 +130,63 @@ Regla de factibilidad (confirmada):
   rama (hoy: CCS), el usuario debe indicar PARA CUÁL rama evalúa, porque son excluyentes: una
   misma asignatura de otra rama se realiza otro día por separado. Nunca mezclar vacantes de
   ambas ramas en un mismo análisis.
+
+- **Orígenes de datos online (planillas Google del operador autorizado; 2026-12-15)**: el pipeline
+  procesa directamente la export xlsx de las planillas publicadas, con la misma estructura que los
+  archivos locales (encabezados fila 6, datos fila 7, col 21 = CUIL). Enlaces vigentes:
+  - Secundaria: https://docs.google.com/spreadsheets/d/16PaJ8v-WLZJBpM36d4_FyoOWMbYo3qLmpwiUM07FLHs/edit?gid=0#gid=0
+  - Adultos: https://docs.google.com/spreadsheets/d/1SzLRC6nLRhQTIJv2V6MFNG84qt_dlnie3U7SFd-0rak/edit?gid=0#gid=0
+  (Enlaces informativos; **la lista funcional de URLs vive en `herramientas/actualizar_origenes_web.py`** — ante discrepancia, manda el codigo.)
+  - Técnica (rama aún no procesada; disponible para análisis futuro):
+    https://docs.google.com/spreadsheets/d/1GH9TXm1oE4y1LCKUSeouRGQYv554uuAdw5JjccuGLqM/edit?gid=0#gid=0
+  Descarga: `curl -sL "<enlace>/export?format=xlsx&gid=0" -o entradas/DD-<nivel>-Google-<anio>.xlsx`.
+  **Los archivos DD-<nivel>-Google-<anio>.xlsx son la copia local COMPLETA de la fuente de verdad
+  (la web)**: se descargan SIN recortes ni limpieza (export integra, todas las columnas y filas) y
+  son los que el pipeline debe procesar preferentemente; sus hermanos son Secundaria, Adultos y
+  Tecnica. Las copias limpiadas/manipuladas quedan aparte con otro nombre (ej. DD-Secundaria-2026.xlsx).
+  **Formulas aplanadas (2026-12-15)**: la export trae Direccion/Localidad y otras columnas como
+  formulas VLOOKUP contra la hoja 'Soporte', que NO viaja en la export (solo 'Vacantes'): Excel
+  las recalcula a vacio. Actualizar con `python herramientas/actualizar_origenes_web.py [Secundaria
+  Adultos Tecnica]`: descarga y reemplaza cada formula por su valor cacheado (los TEXTOS quedan
+  fijos en el archivo local).
+
+- **Ejecución en lote y frescura (2026-12-15; decisión usuario)**: el pipeline acepta VARIAS
+  asignaturas por corrida (`python herramientas/pipeline_asignatura.py FQA,NTI,C3Z <origen>` o
+  `ALL` para todas las presentes en el origen) y parsea el origen UNA sola vez. Frescura: si el
+  origen es `DD-<nivel>-Google-<anio>.xlsx` con más de 6 hs (configurable con EDAD_MAX_HORAS;
+  FORZAR_WEB=1 fuerza), se re-descarga y aplana automáticamente antes de procesar; con el local
+  fresco no se toca la red. Los orígenes no web (históricos, consolidado, _simu) no tienen
+  chequeo de edad.
+  Los archivos históricos son útiles para análisis: si la planilla online no está disponible o se
+  necesita un corte histórico, se procesa con la copia local disponible (entradas/ guarda copias con
+  y sin limpieza, ej. DD-Secundaria-2026_simu.xlsx). La export trae las referencias como float y el
+  pipeline las tolera (`ref_int`). Salidas con prefijo `27DD` (año de la celda A1 del origen + DD).
+  **Respaldo automatico (2026-12-15)**: en CADA ejecucion el pipeline copia COMPLETO el origen usado
+  (todas las columnas y formatos, copia a nivel de archivo) a `entradas/respaldo-<tag>.xlsx` — una
+  ultima version por origen; la version web es la fuente de verdad.
+
+- **Franjas ocupadas y escuelas excluyentes: un solo docente (2026-12-15)**: el análisis modela HOY
+  UN único postulante; `FR` (franjas ocupadas con ubicación, en `pipeline_asignatura.py` y
+  `correcciones.py`) corresponde a SUS otros cargos y es la única franja vigente. Verificado en la
+  primera corrida de la rama Técnica (FQA): las 10 caídas en P3 por franjas son correctas. Queda
+  anotado como posibilidad futura manejar VARIOS docentes (múltiples juegos de franjas ocupadas y
+  escuelas excluyentes por docente); hoy no hay mecanismo para eso.
+
+- **Disponibilidad: curso ocupado (2026-12-15; REGLA GENERAL, reemplaza al método conservador)**:
+  un curso está OCUPADO si tiene dato en **CUIL o en Docente Designado — basta UNA de las dos**
+  (cae en P2 como `curso ocupado (Docente Designado y/o CUIL con dato)`). Regla permanente, sin
+  excepciones: `POSIBLE CIERRE` en Docente Designado TAMBIÉN ocupa (se eliminó la regla del
+  comodín 0465 el mismo día). `Cierre de curso` sigue cayendo en P0 con causa visible, y la
+  vacante cubierta en ROJO también ocupa. Orden de reglas en P2: ilegible → ocupado → EXCL →
+  MS0007. Auditoría 3 ramas (2026-12-15): filas con solo una de las dos celdas existen
+  (Secundaria 4, Adultos 36, Técnica 1) — todas ocupan con esta regla. Impacto C3Z:
+  elegibles 11 → 4 (9026, 9027, 9045, 9046).
+  **Salvaguarda de orden de días**: `cargar_origen` verifica que los días del origen estén en
+  orden canónico LUN..SAB (cualquier subconjunto, en orden); si un origen futuro rompe la regla,
+  el pipeline corta con mensaje claro en vez de etiquetar mal las salidas.
+  `no corresponde declarado por escuela`; `Cubierto por un titular...`); el texto de docente solo
+  cubre la regla de `cierre de curso` (caen0). Auditoría 3 ramas (2026-12-15): Secundaria 4
+  solo-docente/0 solo-CUIL; Adultos 36/0; Técnica 0/1 (ref 6012 CNT, ocupada por CUIL).
 
 - **Ubicacion y rol del consolidado (2026-12-13; aclaracion posterior)**: `DD-consolidado-2026.xlsx`
   vive en **entradas/** junto a los archivos origen DD-*-2026.xlsx. Es el archivo de entrada comun a todas las ejecuciones: los proximos
