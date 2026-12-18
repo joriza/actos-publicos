@@ -247,6 +247,25 @@ asignatura: `salidas/cursos_por_asignatura.xlsx`.
 - **Cursos esperando traslados reales**: 5785, 5787, 5826 (gap 15' a MS0005) y 3449 (gap 25' a
   MT0003) — 3 mediciones de distancia los revivirían.
 
+## Ponderacion de escuelas (PILOTO ACTIVADO 2026-12-18)
+
+Reemplaza a la lista manual de escuelas excluidas (congelada como referencia en `reglas.md`).
+Reglas completas: seccion "Ponderacion de escuelas" de `reglas.md`; doc de implementacion en
+`odd/tasks/piloto-ponderacion-escuelas.md`. Resumen operativo:
+
+- **Banda base**: haversine domicilio->escuela (VERDE <3 km, AMBAR 3-5, ROJO 5-7, ROJO+ >7);
+  la calcula `coords.py`.
+- **Banda efectiva**: campo opcional `banda_efectiva` por escuela en `entradas/escuelas_coords.json`
+  (default: igual a la base). Es la que usan todos los calculos. Declaradas hoy: DM0458 y MS0006
+  AMBAR, MS0071 y MS0082 ROJO.
+- **Excluidas**: efectiva ROJO/ROJO+. Sin coordenadas: entran sin exclusion y el pipeline pide
+  aportar coords (aviso en stdout).
+- **Rehabilitacion via ancla** (nivel curso): escuela rojo/rojo+ a <=1550 m de un ancla (escuela
+  con franja ocupada que no sea debil; hoy DM0461, MS0005, MS0009, MS0004; MT0003 es debil y no
+  ancla) con enganche ese dia (muertos <60' o efectivas >=3x muertos). Queda marcada en stdout.
+- **Columna Banda** en el bloque de cursos de cada vivo (`*_comb_vivo.xlsx`).
+- **Pendiente**: via "dia rentable" (>=3 h en zona sin ancla operando) a nivel combinacion.
+
 ## Pendientes generales
 
 - Tiempos reales de traslado por par de sedes (hoy 30' uniforme; 4 cursos en el limbo, ver historial).

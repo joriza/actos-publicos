@@ -229,4 +229,42 @@ Ahora que hay datos de origen para 3 ramas.
 Dame el total por asignatura de mayor a menor, si están mas de una rama, dame el total con indicacion sintetica de cuantos en cada rama.
 Si guardas un consolidado actualizado, me parace que de allí sale facilmente.
 
+
+Calcule las distancias en linea recta, es un primer paso para poder proporcionar distancias, es un servicio gratuito y se obtienen datos una sola vez.
+El mismo enlace para mi domicilio es:
+https://www.google.com/maps/@-34.7034304,-58.7184234,15.58z?entry=ttu&g_ep=EgoyMDI2MTIxMy4wIKXMDSoASAFQAw%3D%3D
+De las escuelas que no tengan coordenadas, se las puedo aportar, como es un trabajo manual, pidamelas a medida que se necesiten por ser cursos elegibles.
+Comience verificando solo con las asignaturas C3Z, NTI e IAF
+Por favor guarde ese datos en un solo lugar para respetar principio DRY.
+Para tener una distancia numerica de mi domicilio, refleje el tiempo estimado de traslado en la primera parte de la columna del excel, donde hay dato de cada cursos elegible y evalue donde reflejar el tiempo de traslado en la planilla excel.
+
+
+ms0001
+https://www.google.com/maps/place/Maestro+Gonzalez+J.+7,+B1722+Merlo,+Provincia+de+Buenos+Aires/@-34.6736589,-58.7285094,17z/data=!3m1!4b1!4m6!3m5!1s0x95bcbff7b0e4ce8f:0xbeb46f04038e1034!8m2!3d-34.6736634!4d-58.7236385!16s%2Fg%2F11d_9rpfmm?entry=ttu&g_ep=EgoyMDI2MTIxMy4wIKXMDSoASAFQAw%3D%3D
+
+ms0046
+https://www.google.com/maps/place/Bariloche+Y+Torrent/@-34.6958854,-58.7318378,15z/data=!4m10!1m2!2m1!1storrent+y+bariloche!3m6!1s0x95bcc022beae3f97:0xe69d591c29f26355!8m2!3d-34.69723!4d-58.72702!15sChN0b3JyZW50IHkgYmFyaWxvY2hlkgEIYnVzX3N0b3DgAQA!16s%2Fg%2F11w59ts2kv?entry=ttu&g_ep=EgoyMDI2MTIxMy4wIKXMDSoASAFQAw%3D%3D
+
+ms0048
+https://www.google.com/maps/place/Cnel.+Pagola+795,+B1721KBK+Merlo,+Provincia+de+Buenos+Aires/@-34.6967028,-58.7194092,17z/data=!3m1!4b1!4m6!3m5!1s0x95bcc03f1b9c6de9:0xa8c89dd7b0114fa0!8m2!3d-34.6967072!4d-58.7168343!16s%2Fg%2F11h6d71d6k?entry=ttu&g_ep=EgoyMDI2MTIxMy4wIKXMDSoASAFQAw%3D%3D
+
+
+Hay algo que no me cierra con las distancias, aunque sean tomadas en linea recta.
+DM0461 está al menos al triple de distancia que de DM0458 que de MS0041
+
+
+Titular: el lugar dentro del sistema es mío, si me reemplazan deben reubicarme, el pago de esas horas no lo pierdo, como mucho me cambiarán de lugar.
+Provisional: En escuelas de rama tecnica puede durar varios años. En las otras ramas a fin de año pueden desplazarme, y perder ese lugar de trabajo.
+Suplencia: Son lugares por tiempo fijo, aunque aveces es por largo período, incluso mas largo que los provisionales de escuelas no tecnicas. En este caso los cursos tomados en MS0005 y MS0009 son suplencias de larga duracion.
+
+Le paso situaciones de los otros cursos. Los de MT0003 son provisionales y el curso de MS0004 tambien es provisional.
+
+
+Bandas de distancia al domicilio: verde / ámbar / rojo (montos a definir al especificar).
+Las bandas serían 3, 5 y 7 km
+de no ser así modificarlas creo que es barato.
+
 -
+
+ ¿Confirmo y escribo todo el paquete en reglas.md como sección piloto (filosofía, 4 factores con jerarquía, órdenes 1 y 2, reemplazo de débiles, bandas 3/5/7, radio 1.550m, tablero de situaciones de revista)? Sin tocar el pipeline.
+
