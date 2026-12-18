@@ -158,6 +158,7 @@ tolera los formatos que deja cada operador de carga (`hs` pegado, coma/punto dec
 | `DD-Secundaria-Google-2026.xlsx` | **Fuente de verdad local (Secundaria)** — export Google completa, con textos (fórmulas aplanadas) |
 | `DD-Adultos-Google-2026.xlsx` | **Fuente de verdad local (Adultos)** — idem |
 | `DD-Tecnica-Google-2026.xlsx` | **Fuente de verdad local (Técnica)** — idem; rama aún no procesada |
+| `DD-Google-2026.xlsx` | **Unificado — SOLO A PEDIDO o si la web de alguna rama no está accesible** (respaldo). Duplica las ramas; no usar como fuente primaria (ej.: regenerar NTI desde él produce el mismo vivo que desde Secundaria-Google, verificado 2026-12-18) |
 | `respaldo-<tag>.xlsx` | Respaldo automático por corrida (copia completa del origen usado) |
 | `DD-Secundaria-2026.xlsx` | Origen Secundaria histórico (copias limpiadas a mano) |
 | `DD-Secundaria-2026_simu.xlsx` | Copia para simulaciones de disponibilidad |
