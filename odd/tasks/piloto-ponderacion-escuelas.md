@@ -21,6 +21,7 @@ Especificación fuente: `reglas.md`, sección "## Ponderacion de escuelas (PILOT
 
 ## Log
 
+- L7 (2026-12-18): MERGE a main (ec85255) y pusheado a origin/main; verificacion post-merge IAF P2=16/P3=7 identica. La rama depuracion-salidas-post-main queda como copia de seguridad (2411a5d), sin borrar, por orden del usuario.
 - L6 (2026-12-18): COMMITS en rama depuracion-salidas-post-main y pusheados a origin: 98f6227 feat(piloto), 7b6b349 data(coords), 62ba07e docs, 0811aa3 chore(salidas). T1-T4 cerradas, piloto en vigencia.
 - L5 (2026-12-18, cierre): T1-T4 COMPLETAS. Implementado por gentle-ai-worker y verificado por el parent: corrida IAF con `py -X utf8 herramientas/pipeline_asignatura.py IAF entradas/DD-Secundaria-Google-2026.xlsx` -> P2=16 (caen 36), P3=7 refs [5782,5788,5790,5794,5814,5815,5827] identicas al oficial pre-cambio; vivo oficial regenerado (7 elegibles, 63 combinaciones, 0 marcas). reglas.md marcado ACTIVADO con limitacion S5. Nota: durante la verificacion, la regla de frescura del origen (MAX_HORAS=6) re-descargo `entradas/DD-Secundaria-Google-2026.xlsx` desde la web (comportamiento estandar del pipeline).
 - L4 (2026-12-18): campos banda_efectiva cargados en entradas/escuelas_coords.json (DM0458=AMBAR, MS0006=AMBAR, MS0071=ROJO, MS0082=ROJO), autorizado por el parent sobre opcion A del worker (fuera de sus superficies).
