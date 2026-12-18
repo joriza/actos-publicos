@@ -226,9 +226,11 @@ Las salidas `pares_*`, `agrupamientos_*`, `combinaciones*`, `nti_*`, `iaf_combin
   cursos). Única anomalía de horario de la planilla. **Pendiente regenerar con franjas con
   ubicación** — puede revivir cursos.
 
-### Planilla Secundaria 2026 (`DD-Secundatia-2026.xlsx`) — multi-asignatura, reglas vigentes
+### Planilla Secundaria 2026 (`DD-Secundatia-2026.xlsx`) — multi-asignatura, HISTORIAL
 
-1782 cursos con código de asignatura válido, 81 asignaturas, trabajo de a una. Totales por
+Seccion historica (reglas de esa época, ya superadas: hoy manda el piloto de ponderacion de
+`reglas.md`; MS0007 vale en TODOS los turnos desde 2026-12-17). Se conserva por trazabilidad de
+incidentes y decisiones. Totales por
 asignatura: `salidas/cursos_por_asignatura.xlsx`.
 
 - **FIS**: 8 cursos → **0 elegibles** (4 por escuelas excluidas, 4 por franjas de viernes).
@@ -237,7 +239,8 @@ asignatura: `salidas/cursos_por_asignatura.xlsx`.
   con ubicación; **3449 cayó por gap de 25'** < 30 a una franja en escuela distinta — ese caso
   fijó la regla de que el chequeo contra franjas exige separación, no solo ausencia de solape.
 - **IAF Secundaria**: 9 elegibles → 119 grupos. **Incidente resuelto**: una corrida previa dio
-  10 elegibles por no aplicar bien la regla MS0007-solo-diurna al curso 5790 (LUN 20:20-22:10);
+  10 elegibles por no aplicar bien la regla MS0007-solo-diurna (regla OBOLETA: eliminada
+  2026-12-17, MS0007 vale en todos los turnos) al curso 5790 (LUN 20:20-22:10);
   detectado al comparar contra el archivo IAF viejo, corregido y regenerado.
 - **MTM** (materia de bajo puntaje del usuario — catálogo preparatorio): 128 cursos → 10
   elegibles → 53 grupos (máx 4; las exclusiones de MS0027 y MS0050 retiraron 2 cursos y
