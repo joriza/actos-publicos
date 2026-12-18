@@ -87,9 +87,12 @@ Regla de factibilidad (confirmada):
   - `MISMO_EDIFICIO` (traslado 0, empalme viable): DM0459-DM0465-MS0005 (Rawson 4541, PSM);
     MS0001-DM0456 (Maestro Gonzalez N.7, Merlo); DM0466-MS0016 (Rosas e/ Jujuy, Merlo).
   - `CERCANIAS` (traslado 10'): MS0075-MS0006, DM0456-MS0025, MS0013-MS0005, MT0004-MS0005,
-    MT0004-MS0001, MS0046-MS0048, MS0045-MS0048. **La cercanía se extiende automáticamente a los
+    MS0046-MS0048, MS0045-MS0048. **La cercanía se extiende automáticamente a los
     hermanos de edificio** (ej.: MS0013 vale también contra DM0459/DM0465; MS0025 contra MS0001;
-    MT0004 contra DM0456). MT0004 aún no tiene ofertas ni franjas: queda situada para el futuro.
+    MT0004 contra DM0456). MT0004 aún no tiene ofertas ni franjas: queda situada para el futuro
+    (coords cargadas 2026-12-18: Fleming 4133, Merlo).
+    **Corrección (2026-12-18, usuario)**: el par MT0004-MS0001 fue ELIMINADO — era un error;
+    medición real con coordenadas: 2.824 m (~17' con factor), no es cercanía de 10'.
   Todo par ausente sigue con 30'.
 - **Simulación de gap**: para probar "¿qué pasaría con traslado de X minutos?" se corre una copia
   temporal del pipeline con el gap cambiado; las salidas oficiales se regeneran siempre con la regla
@@ -196,3 +199,137 @@ Regla de factibilidad (confirmada):
   procesos (pipeline, analisis por asignatura) toman datos de ALLI, salvo pedido explicito del
   usuario de usar otro origen. Funciona como cache compartida: regenerarlo con
   `python -X utf8 herramientas/consolidar.py` cuando cambien los archivos DD-* origen.
+
+## Ponderacion de escuelas (PILOTO ACTIVADO 2026-12-18 — sujeta a ajuste o reversion)
+
+> **ACTIVACION (2026-12-18)**: orden directa del usuario — el piloto esta EN VIGENCIA: el pipeline
+> (`herramientas/pipeline_asignatura.py`) excluye por banda efectiva ROJO/ROJO+ (via
+> `coords.banda_efectiva`, con rehabilitacion via ancla a nivel curso) y la lista manual de
+> escuelas excluidas quedo CONGELADA como comentario (sin efecto).
+> **Limitacion S5 pendiente**: la via "dia rentable" (§3) NO esta implementada (es a nivel
+> combinacion); ROJO+ y ROJO se rehabilitan hoy SOLO via ancla. Implementar a futuro si el
+> usuario lo ordena.
+>
+> **ADVERTENCIA**: seccion PILOTO, resultado de un analisis exploratorio con el usuario. Al
+> ACTIVAR (2026-12-18) las reglas de abajo SI rigen el filtro de elegibles del pipeline (bandas,
+> exclusion y rehabilitacion via ancla); el resto de la ponderacion (ordenamiento, informes)
+> sigue como especificacion. Son varias reglas anidadas con distinto peso cada una;
+> es facil ajustarlas o revertir toda la seccion (borrarla) si hay que reformular. Nada de lo que
+> sigue reemplaza las politicas vigentes de mas arriba (exclusiones actuales, politica DM0461/MS0007).
+>
+> **Migracion (definida 2026-12-18)**: al ACTIVAR el piloto (orden directa del usuario), valen las
+> bandas y la lista manual de escuelas excluidas (ver "Exclusion por distancia" mas arriba) DEJA DE
+> TENER EFECTO; queda congelada en este documento como referencia para revision futura (el historial
+> completo vive en git). Escuelas SIN coordenadas cargadas: entran SIN exclusion y SIN banda base;
+> el sistema debe solicitar sus coordenadas para poder ponderar el resto de las condiciones
+> (el modo `--verificar` de `coords.py` ya lista esas escuelas).
+
+### 0. Filosofia (principio rector)
+
+El analisis sirve para **conocer posibilidades, no para decidir solo**. El sistema pondera, ordena
+e informa; la decision fina es del docente caso por caso. Ninguna regla trunca opciones: las
+reordena o las marca. Generaliza el "Criterio de acumulacion de cargos" (ver Pendientes 6).
+
+### 1. Jerarquia de factores (de mayor a menor peso)
+
+1. **Situacion de revista** (mayor peso): Titular > Suplencia larga > Provisional (tecnica > no
+   tecnica). Titular: el lugar es suyo, si lo reemplazan lo reubican, no pierde el pago.
+   Provisional: en tecnica puede durar años; en otras ramas a fin de año pueden desplazarlo.
+   Suplencia: tiempo fijo, a veces mas larga que provisionales no tecnicas. Puede invertir lo que
+   dice la distancia: una suplencia larga vale mas que una provisional lejana.
+2. **Temporal**: rentabilidad del dia: enganches, tiempos muertos (~60' ORIENTATIVO, no cut-off:
+   65' no descarta), horas efectivas del dia.
+3. **Espacial**: banda base por distancia al domicilio (ver 2) y pertenencia a zona de ancla.
+4. **Relacional**: cursos acumulados en la escuela, historia ("malo conocido que bueno por
+   conocer"). Modificador fino, decide al margen.
+
+La ponderacion final es **COMBINATORIA** (2026-12-18): depende de cantidad de horas, distancia,
+banda y revista — cuanto mas lejos, menos relevante; cuanto mas cerca de una titular, mas relevante.
+No hay formula numerica: es criterio de ordenamiento para informes, no aritmetica.
+
+### 2. Orden 1 — Bandas espaciales
+
+- **Banda base**: solo distancia al domicilio (haversine), cortes VERDE <3 km, AMBAR 3-5,
+  ROJO 5-7, ROJO+ >7. Calculada por el sistema, inmutable, referencia auditable. Ajustar los
+  cortes es barato.
+- **Accesibilidad** (el mapa no es isotropico): niveles buena/media/mala por escuela o zona,
+  dato del usuario (default media; se declara solo lo que se desvia de media). Default del
+  sistema: **banda efectiva = banda base** (solo distancia) hasta que el usuario la ajuste; la
+  accesibilidad se declara escuela por escuela a medida que aparecen cursos elegibles.
+- **Storage (DRY)**: accesibilidad y banda efectiva viven como campos opcionales por escuela en
+  `entradas/escuelas_coords.json` (fuente unica de coordenadas; `coords.py` preserva campos extra
+  al reescribir). Sin campo, efectiva = base.
+- **Banda efectiva**: el usuario la modifica de forma directa y puntual combinando base +
+  accesibilidad. Ejemplos reales: DM0458 rojo->ambar (buena); MS0071 y MS0082 ambar->rojo (mala);
+  MS0006 verde->ambar (media en zona de dificil acceso; la cercania compensa a medias).
+- **Todos los calculos usan la banda efectiva**; la base queda visible como ancla.
+- **Ponderacion comparativa**: un ambar efectivo puede superar a un verde efectivo (ej. MS0001 y
+  sus cercanas de Merlo centro ponderan mejor que MS0006, que esta mas cerca pero de acceso medio).
+
+### 3. Orden 2 — Rehabilitacion temporal (condicional a la combinacion)
+
+**Anclas (2026-12-18)**: toda escuela con cursos tomados en `horarios_ocupados.md` es ancla, con
+radio UNICO de 1550 m — el radio NO depende de la situacion de revista (2026-12-18); la revista
+pesa en la ponderacion combinatoria (§1), no en el radio. Un curso marcado DEBIL **no genera
+ancla**; si la escuela tiene otros cursos no debiles, esos anclan igual y el debil solo se marca
+en el informe. Todo informe debe ACLARAR explicitamente cuando omite/invalida un curso debil:
+es una decision intencional, no un error.
+**ZONA (2026-12-18)**: la zona es la union de los radios de 1550 m alrededor de las escuelas
+donde tengo cursos tomados / ocupo horario. No hay otra definicion de zona: la via "dia rentable"
+tambien se evalua dentro de esas zonas.
+
+Una escuela en ROJO efectivo deja de estar excluida si alguna via se cumple:
+
+- **Via ancla**: escuela dentro de la zona (<= 1550 m de un ancla; el radio 1550 m es unico y su
+  valor global es ajustable) con enganche temporal ese dia.
+  Enganche (2026-12-18): tiempo muerto total orientativo < 1 h (viaje incluido), O compensacion
+  por ratio: un tiempo muerto mayor se compensa con un bloque mayor de horas efectivas
+  consecutivas — regla: horas efectivas >= 3 x tiempo muerto acumulado (ej. 2 h efectivas
+  toleran <= 40' de muertos; 6 h efectivas, hasta 2 h).
+- **Via dia rentable**: horas efectivas en la zona con tiempos muertos chicos, aun sin ancla
+  operando ese dia. NOTA: ambas vias comparten la MISMA condicion espacial (estar en zona); se
+  diferencian solo en el requisito temporal (coincidencia ese dia vs. armar horas efectivas en la
+  zona aunque ningun curso del ancla opere ese dia). **El umbral depende de la banda (gradiente)**: ROJO es el limite — ROJO
+  (5-7 km): >= 3 h efectivas; AMBAR (3-5 km): >= 2 h. **PISO GENERAL (2026-12-18)**: cualquier
+  caso que el gradiente marque por debajo de 2 h aplica igualmente 2 h — por AL MENOS 2 h
+  efectivas, si no, el dia no interesa. VERDE: no requiere rehabilitacion.
+
+**Gradiente por banda (opcion B, 2026-12-18)**: la distancia extrema exige justificativo
+estructural, no solo aritmetica del dia:
+
+- **ROJO (5-7 km)**: rehabilitable por cualquiera de las dos vias (ancla o dia rentable).
+- **ROJO+ (>7 km)**: rehabilitable SOLO via ancla; la via dia rentable no alcanza por si sola
+  (armar horas efectivas en zona muy lejana no paga el viaje sin un ancla que lo justifique).
+
+### 4. Reemplazo de cursos tomados debiles
+
+- "Debil" es un atributo que marca el usuario curso por curso (hoy: MT0003 martes). Se evalua
+  contra el dia completo con y sin el curso, no contra el curso aislado.
+- **Patron A**: debil y conveniente comparten zona del ancla (ej. DM0461).
+- **Patron B**: debil lejos de todo vs. elegible en zona mejor ubicada con coincidencia temporal
+  (ej. MT0003 martes vs. algo cerca de MS0005); el motor es mejora neta de rentabilidad del dia.
+- La revista modula: reemplazar lo provisional es barato; tocar titularidad o suplencia larga es
+  caro. La relacion acumulada con la escuela tambien pesa ("malo conocido").
+
+### 5. Tablero de situaciones de revista (dato del usuario, 2026-12-18)
+
+La situacion de revista se registra POR ESCUELA (todos sus cursos comparten situacion); al
+implementar registro por curso, se distribuye a cada curso para el historial futuro.
+
+| Escuela | Situacion | Ancla? (radio unico 1550 m, no depende de revista) |
+|---|---|---|
+| DM0461 (9033+9035 VIE) | Titular | Si |
+| MS0007 | Mismo edificio fisico que DM0461 (Curupayti 714). REGLA DE SEDE (2026-12-18, opcion F2): el edificio hereda la situacion de revista mas fuerte del/de los cursos TOMADOS en ese edificio (transitiva dentro del grupo MISMO_EDIFICIO); escuelas del edificio sin cursos propios no aportan revista propia | Si (misma sede) |
+| MS0005, MS0009 | Suplencia de larga duracion | Si |
+| MT0003 (martes) | Provisional (DEBIL: no genera ancla) | No |
+| MS0004 | Provisional | Si |
+
+Rama tecnica: por codigo de escuela, formato `MT*`; el resto (`MS*`, `DM*`, otras) no tecnicas.
+
+### 6. Datos de soporte ya relevados
+
+- Distancias domicilio->escuela: fuente `entradas/escuelas_coords.json` (haversine; DM0458
+  corregida 2026-12-18 a Sullivan 1200, San Antonio de Padua).
+- Radio 1550 m de DM0461: MS0085 (270 m), MS0033 (733 m), MS0041 (1080 m), MS0027 (1471 m),
+  MS0021 (1505 m). De esas, < 5 km del domicilio: MS0085, MS0041, MS0021.
+- Traslado teorico con factor de seguridad: `coords.py` (km/40*60+3', x2 trafico urbano).

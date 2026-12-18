@@ -72,6 +72,55 @@ def traslado_txt(esc, datos=None):
     return f"{traslado_min(km)}' ({km:.1f} km)"
 
 
+# --- Piloto de ponderacion de escuelas (reglas.md PILOTO 2026-12-18, fuente unica DRY) ---
+
+# cortes de banda base por distancia haversine al domicilio (km): VERDE <3, AMBAR 3-5,
+# ROJO 5-7, ROJO+ >7 (reglas piloto §2). Ajustar los cortes es barato (reglas §2).
+CORTES_BANDA = ((3.0, 'VERDE'), (5.0, 'AMBAR'), (7.0, 'ROJO'))   # por encima del ultimo corte: 'ROJO+'
+
+# radio UNICO de zona de ancla en metros; NO depende de la situacion de revista
+# (decision 2026-12-18, reglas piloto §3). Valor global ajustable.
+RADIO_ANCLA_M = 1550.0
+
+
+def banda_base(km):
+    """Banda base: solo distancia al domicilio (km haversine), inmutable y auditable."""
+    for corte, nombre in CORTES_BANDA:
+        if km < corte:
+            return nombre
+    return 'ROJO+'
+
+
+def banda_efectiva(esc, datos=None):
+    """Banda efectiva de la escuela (reglas piloto §2): campo opcional 'banda_efectiva' por
+    escuela en el JSON (accesibilidad combinada con base, dato del usuario). Sin campo,
+    efectiva = base. Sin coordenadas devuelve None (sin banda; entra sin exclusion)."""
+    datos = datos or cargar()
+    c = datos['escuelas'].get(esc)
+    if not c:
+        return None
+    km = haversine_km(DOMICILIO[0], DOMICILIO[1], c['lat'], c['lng'])
+    return c.get('banda_efectiva', banda_base(km))
+
+
+def zona_ancla(esc, anclas, datos=None, radio_m=RADIO_ANCLA_M):
+    """Anclas dentro de la zona de 'esc': las que quedan a <= radio_m (default 1550 m).
+    Devuelve [(ancla, metros)] ordenado por distancia; [] si 'esc' no tiene coordenadas."""
+    datos = datos or cargar()
+    c = datos['escuelas'].get(esc)
+    if not c:
+        return []
+    res = []
+    for a in anclas:
+        ca = datos['escuelas'].get(a)
+        if not ca:
+            continue
+        m = haversine_km(c['lat'], c['lng'], ca['lat'], ca['lng']) * 1000
+        if m <= radio_m:
+            res.append((a, round(m)))
+    return sorted(res, key=lambda t: t[1])
+
+
 def resolver_enlace(url):
     """Sigue la redireccion de un enlace corto de maps y extrae lat/lng. None si falla."""
     # mismo patron de red que actualizar_origenes_web.py: curl via subprocess (aprobado por linter)

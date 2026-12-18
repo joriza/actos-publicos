@@ -19,7 +19,10 @@ import sys
 import time
 
 import openpyxl
+from coords import banda_efectiva as banda_efectiva_de
+from coords import cargar as cargar_coords
 from coords import traslado_txt
+from coords import zona_ancla as zona_ancla_de
 from correcciones import CORRECCIONES
 from horarios import f, hm_celdas, leer_franjas_ocupadas
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -74,12 +77,24 @@ def asegurar_origen_fresco(archivo):
     return (time.time() - os.path.getmtime(archivo)) / 3600
 
 
-EXCL = {'MS0002','MS0008','MS0015','MS0023','MS0027','MS0028','MS0029','MS0031','MS0032','MS0033','MS0036','MS0038','MS0040','MS0043','MS0047','MS0050','MS0053','MS0054','MS0056','MS0058','MS0059','MS0062','MS0064','MS0065','MS0071','MS0072','MS0073','MS0077','MS0080','MS0081','MS0082','MS0083','MS0084'}  # exclusion acumulativa general
+# -----------------------------------------------------------------------------
+# PILOTO DE PONDERACION DE ESCUELAS (ACTIVADO 2026-12-18, orden directa del usuario;
+# reglas.md "Ponderacion de escuelas (PILOTO 2026-12-18)").
+# LISTA MANUAL CONGELADA — SOLO REFERENCIA DOCUMENTAL, SIN EFECTO (S1): la exclusion pasa a
+# ser por banda efectiva ROJO/ROJO+ (coords.banda_efectiva) con rehabilitacion via ancla.
+# Historial completo de la lista en git.
+# EXCL = {'MS0002','MS0008','MS0015','MS0023','MS0027','MS0028','MS0029','MS0031','MS0032','MS0033','MS0036','MS0038','MS0040','MS0043','MS0047','MS0050','MS0053','MS0054','MS0056','MS0058','MS0059','MS0062','MS0064','MS0065','MS0071','MS0072','MS0073','MS0077','MS0080','MS0081','MS0082','MS0083','MS0084'}  # exclusion acumulativa general (CONGELADA 2026-12-18)
 # DM0461: hubo exclusion por distancia (2026-12-13, revocada 2026-12-15). POLÍTICA (usuario
 # 2026-12-17): MS0007 y DM0461 SIN ningun tipo de exclusion mientras tenga cursos tomados en
 # esa escuela; si justifica el viaje lo valora el (un empalme con cero tiempos muertos lo
 # justificaria mas). No re-agregar a EXCL ni restricciones de turno sin orden directa.
-EXCL |= {'DM0455', 'DM0457'}  # excluidas a nivel general (usuario, 2026-12-14)
+# EXCL |= {'DM0455', 'DM0457'}  # excluidas a nivel general (usuario, 2026-12-14) (CONGELADA)
+# -----------------------------------------------------------------------------
+
+# escuelas con curso marcado DEBIL por el usuario (atributo curso por curso, hoy MT0003 martes;
+# reglas piloto §4): un curso DEBIL NO genera ancla. Si la escuela tuviera otros cursos no
+# debiles, esos anclarian igual — hoy la constante es por escuela y se actualiza a mano.
+CURSOS_DEBILES = {'MT0003'}
 
 # escuelas que funcionan en el mismo edificio: traslado 0 entre cualquiera de sus miembros (empalme
 # viable, igual que sesiones de la misma sede). Grupo por linea.
@@ -98,7 +113,7 @@ CERCANIAS = {
     frozenset({'DM0456', 'MS0025'}),
     frozenset({'MS0013', 'MS0005'}),
     frozenset({'MT0004', 'MS0005'}),   # MT0004 aun sin ofertas ni franjas; queda situada para el futuro
-    frozenset({'MT0004', 'MS0001'}),
+    # MT0004-MS0001 ELIMINADO (2026-12-18, usuario: era un error; medicion real 2.824 m ~17')
     frozenset({'MS0046', 'MS0048'}),
     frozenset({'MS0045', 'MS0048'}),
 }
@@ -125,6 +140,13 @@ def gap_min(e1, e2):
 # franjas ocupadas: FUENTE UNICA horarios_ocupados.md (decision usuario 2026-12-15),
 # parseada por horarios.leer_franjas_ocupadas(); sin copia en codigo (DRY).
 FR, N_FRANJAS, _RUTA_FRANJAS = leer_franjas_ocupadas()
+# anclas del piloto (reglas piloto §3): toda escuela con franja ocupada en horarios_ocupados.md
+# (claves 'fe' de FR), salvo las DEBILES (CURSOS_DEBILES). Radio unico 1550 m (coords.RADIO_ANCLA_M).
+ANCLAS = sorted({fe for franjas in FR.values() for _fa, _fb, fe in franjas} - CURSOS_DEBILES)
+# grupos de edificio con ancla (regla de sede, reglas piloto §5): el edificio hereda la situacion
+# del ancla, asi que la exclusion por banda NO aplica a un ancla ni a sus hermanos de edificio
+# (hoy DM0461/MS0007, politica permanente 2026-12-17: sin ningun tipo de exclusion).
+_SEDE_ANCLA = {_GRUPO_DE.get(a, a) for a in ANCLAS}
 AGENDA = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'horarios_ocupados.xlsx')
 if os.path.exists(AGENDA) and os.path.getmtime(AGENDA) < os.path.getmtime(_RUTA_FRANJAS):
     print('AVISO: horarios_ocupados.xlsx esta desactualizado (mas viejo que horarios_ocupados.md);'
@@ -312,6 +334,48 @@ def cargar_origen(archivo):
             'anio2': anio2, 'col_rama': col_rama is not None}
 
 
+def rehabilita_via_ancla(esc, ses, datos):
+    """Orden 2 del piloto, VIA ANCLA a nivel curso (S4; reglas piloto §3): escuela con banda
+    efectiva ROJO/ROJO+ dentro de la zona de un ancla (<= 1550 m) queda rehabilitada para este
+    curso si hay enganche con una franja del ancla el mismo dia: tiempo muerto total (incluyendo
+    traslado por gap_min) < 60', O horas efectivas del dia (duracion curso + duracion franja)
+    >= 3 x tiempo muerto acumulado.
+    ROJO+ usa la misma via ancla que ROJO (S5); la via "dia rentable" NO se implementa en esta
+    etapa (es a nivel combinacion; pendiente, ver reglas piloto §3).
+    Devuelve texto de detalle ('ANCLA (DIA: ...)') si rehabilita, '' si no."""
+    if not zona_ancla_de(esc, ANCLAS, datos):
+        return ''                       # fuera de toda zona de ancla: sin via de rehabilitacion
+    ses_dia = {}
+    for d, a, b in ses:
+        ses_dia.setdefault(d, []).append((a, b))
+    for d in sorted(ses_dia):
+        for ancla in ANCLAS:
+            franjas = [(fa, fb) for fa, fb, fe in FR.get(d, []) if fe == ancla]
+            if not franjas:
+                continue
+            muertos = 0
+            viable = True
+            for a, b in ses_dia[d]:
+                mejor = None
+                for fa, fb in franjas:
+                    if a < fb and fa < b:      # solape con la franja del ancla: lo excluye P3,
+                        viable = False         # no es via de rehabilitacion
+                        break
+                    g = fa - b if b <= fa else a - fb
+                    cand = g + gap_min(esc, ancla)   # muertos incluyen el traslado minimo
+                    mejor = cand if mejor is None else min(mejor, cand)
+                if mejor is None:
+                    viable = False
+                    break
+                muertos += mejor               # muertos acumulados del dia
+            if not viable:
+                continue
+            efectivas = sum(b - a for a, b in ses_dia[d]) + sum(fb - fa for fa, fb in franjas)
+            if muertos < 60 or efectivas >= 3 * muertos:
+                return f'{ancla} ({DIAS_BASE[d]}: muertos {muertos}\', efectivas {efectivas}\')'
+    return ''
+
+
 def procesar(code, D, archivo):
     """Procesa UNA asignatura del lote con los datos ya parseados del origen."""
     parsed = [p for p in D['parsed'] if p['pid'] == code]
@@ -335,6 +399,7 @@ def procesar(code, D, archivo):
     rows = [(p['ref'], p['esc'], p['turno'], p['ses']) for p in parsed if not p['causa']]
     p2 = []
     caen2 = []
+    datos_coords = cargar_coords()   # una lectura por asignatura (bandas y zonas de ancla)
     for ref, esc, _turno, ses in rows:
         if ref in marcados_ilegibles:
             caen2.append((ref, esc, 'horario ilegible (excluido por seguridad, revisar dato)'))
@@ -347,8 +412,16 @@ def procesar(code, D, archivo):
             motivo = ' y '.join(x for x in ('Docente Designado', 'CUIL')
                                                         if (x == 'CUIL' and p_row['cuil']) or (x == 'Docente Designado' and p_row['docente']))
             caen2.append((ref, esc, f'curso ocupado ({motivo} con dato)'))
-        elif esc in EXCL:
-            caen2.append((ref, esc, 'escuela excluida (regla general)'))
+        elif _GRUPO_DE.get(esc, esc) in _SEDE_ANCLA:
+            # ancla o hermano de edificio de un ancla (regla de sede): sin exclusion por banda
+            p2.append((ref, esc, ses))
+        elif banda_efectiva_de(esc, datos_coords) in ('ROJO', 'ROJO+'):
+            rehab = rehabilita_via_ancla(esc, ses, datos_coords)
+            if rehab:
+                p2.append((ref, esc, ses))
+                print(f'  {ref}@{esc} rehabilitada via ancla {rehab}')   # S6: nunca silencioso
+            else:
+                caen2.append((ref, esc, 'escuela banda efectiva ROJO/ROJO+ sin rehabilitacion via ancla (piloto)'))
         else:
             p2.append((ref, esc, ses))
     print(f'P2: quedan {len(p2)} (caen {len(caen2)})')
@@ -465,7 +538,7 @@ def procesar(code, D, archivo):
         wsv['A1'] = f'({_prefijo}-{code}) {len(p3)} elegibles, {len(esc0)}/{esc_p2} escuelas, {n0} cursos - {len(R_base)} combinaciones ({resumen_t})'
         wsv['A1'].font = Font(bold=True)
         wsv['A2'] = 'Escribir la marca (cualquier caracter) en la columna Tomado; abajo las combinaciones que la incluyen quedan rotuladas TOMADO'
-        wsv.append(['Tomado', 'Ref', 'Escuela', 'Sesiones', 'Días', 'Franjas', 'Dirección', 'Traslado'])
+        wsv.append(['Tomado', 'Ref', 'Escuela', 'Sesiones', 'Días', 'Franjas', 'Dirección', 'Traslado', 'Banda'])
         primera_curso = 4                        # fila del primer curso (despues del resumen, la instruccion y el encabezado)
         ultima_curso = 3 + len(p3)
         sin_traslado = sorted({e for _, e, _ in p3 if not traslado_txt(e)})
@@ -474,7 +547,8 @@ def procesar(code, D, archivo):
         for r, e, s in sorted(p3):
             ses_txt = ', '.join(f"{DIAS_BASE[d]} {f(a)}-{f(b)}" for d, a, b in s)
             dias_txt = ', '.join(DIAS_BASE[d] for d in sorted({d for d, _, _ in s}))
-            wsv.append([marcas_previas.get(r, ''), r, e, ses_txt, dias_txt, len(s), DIRS.get(r, ''), traslado_txt(e)])
+            banda = banda_efectiva_de(e) or 'SIN DATO'
+            wsv.append([marcas_previas.get(r, ''), r, e, ses_txt, dias_txt, len(s), DIRS.get(r, ''), traslado_txt(e), banda])
         wsv.append([])                           # fila en blanco separadora
         wsv.append([f'Combinaciones ({len(vivos)} grupos) — TOMADO = incluye al menos un curso marcado arriba'])
         wsv.append(['Estado', 'Grupo', 'Días', 'NP por día', 'Empalmes', 'NP semanal', 'Sesiones'])
@@ -498,7 +572,7 @@ def procesar(code, D, archivo):
             row[0].font = Font(bold=True)        # columna de estado, bien visible
             for c in row:
                 c.border = thin
-        for col, w in zip('ABCDEFGH', [10, 22, 17, 34, 10, 12, 80, 13], strict=True):   # B y C a 2/3 para pantalla de telefono
+        for col, w in zip('ABCDEFGHI', [10, 22, 17, 34, 10, 12, 80, 13, 10], strict=True):   # B y C a 2/3 para pantalla de telefono
             wsv.column_dimensions[col].width = w
         for row in wsv.iter_rows(min_row=primera_curso, max_row=ultima_curso):
             row[0].fill = PatternFill('solid', fgColor='FFF2CC')
