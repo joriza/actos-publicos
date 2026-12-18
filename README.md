@@ -31,12 +31,13 @@ paquetes obligatorios.
    sin solape **y** ≥30 min de separación. En la **misma escuela**, el empalme en el borde de la
    franja es viable (sin traslado). **El solape de ocupación nunca se relaja; solo el traslado**
    es afinable cuando existan tiempos reales.
-6. **Exclusiones de escuelas — regla general acumulativa** (persisten entre asignaturas,
-   planillas y sesiones; lista completa en `reglas.md`). **MS0007 y DM0461 SIN ningún tipo de
-   exclusión mientras el docente tenga cursos tomados en esa escuela** (2026-12-17: fuera de
-   excluidas por distancia, MS0007 vale en todos los turnos, sin restricción nocturna; son el
-   mismo establecimiento físico, Curupaytí 714). El usuario valora si justifica el viaje — un
-   empalme con cero tiempos muertos lo justificaría aún más. La regla del comodín 0465 fue
+6. **Exclusiones de escuelas — PILOTO DE PONDERACION (ACTIVADO 2026-12-18)**: ya no rige la lista
+   manual acumulativa (congelada como referencia en `reglas.md`). Ahora se excluye por **banda
+   efectiva ROJO/ROJO+** (distancia al domicilio, ajustable con accesibilidad; detalle en la
+   seccion "Ponderacion de escuelas"). Escuelas sin coordenadas: entran sin exclusion y el
+   pipeline pide aportarlas. **DM0461 y MS0007 SIN exclusion** (mismo edificio, Curupayti 714;
+   titularidad del docente; MS0007 vale en todos los turnos). Rehabilitacion via ancla a nivel
+   curso (<=1550 m de un ancla + enganche), marcada en stdout. La regla del comodin 0465 fue
    **eliminada** (2026-12-15).
 7. **Disponibilidad — curso ocupado (2026-12-15, regla general)**: basta que **CUIL o Docente
    Designado** tenga dato (una de las dos). El texto de Docente Designado que no es un docente
@@ -56,10 +57,10 @@ paquetes obligatorios.
 
 ## El embudo (igual para toda asignatura)
 
-```
+```text
 PASO 0  Filas de la asignatura en la planilla          (cursos / escuelas)
 PASO 1  Limpieza de horarios (parser tolerante)        (sin pérdidas; ilegibles marcados)
-PASO 2  Exclusión de escuelas (regla general)          (filtro duro automático)
+PASO 2  Exclusion por banda efectiva ROJO/ROJO+     (piloto; rehabilitacion via ancla)
 PASO 3  Horarios ocupados con ubicación                (filtro duro automático)
 PASO 4  Selección del usuario (criterio propio)        (decisión humana)
 PASO 5  Combinación de todos los tamaños factibles, ordenada más cursos → menos días → menos NP
@@ -271,7 +272,11 @@ Reglas completas: seccion "Ponderacion de escuelas" de `reglas.md`; doc de imple
 
 ## Pendientes generales
 
-- Tiempos reales de traslado por par de sedes (hoy 30' uniforme; 4 cursos en el limbo, ver historial).
+- Traslados por par de sedes: parcialmente resuelto (coords cargadas; excepciones `CERCANIAS` con
+  traslado 10'). Fuera de esos pares sigue 30' uniforme. **Siguen cayendo por gap los 4 cursos del
+  limbo del historial** (5785 y 5787 @ MS0003, 5826 @ MS0075 hacia MS0005; 3449 @ MS0037 hacia
+  MT0003): las coordenadas cargadas confirmaron que NO son cercanas a esas sedes (MS0003 esta a
+  5,8 km de MS0005), asi que no reviven salvo que el usuario defina nuevos pares de cercania.
 - Ponderar duración de sesión (hoy es dato informativo, no ranking).
 - Índice por curso (curso → sus mejores combinaciones) para consulta en vivo.
 - Selección del usuario (PASO 4) para FQA, IAF y MTM.
