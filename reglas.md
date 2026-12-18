@@ -19,8 +19,11 @@
 6. **Misma sede, mismo día**: sesiones contiguas permitidas (fin = inicio, sin traslado). Solapamiento prohibido.
 7. **Sedes distintas, mismo día**: mínimo **30 min** de traslado (aproximación uniforme; luego se afinarán tiempos reales por par de sedes). Más tiempo no penaliza.
 8. **Tiempos muertos en la misma sede**: permitidos, sin tope definido aún (pendiente definir máximo aceptable).
-9. **Escuela 0465** (cursos 9037–9040, "POSIBLE CIERRE"): comodín, usar SOLO en última instancia, si completa alguna pareja.
-10. **Escuela 0461** (cursos 9033, 9034, 9035): **EXCLUIDA** — es la que más lejos queda.
+9. **Escuela 0465** (cursos 9037–9040, "POSIBLE CIERRE"): la regla del comodín fue ELIMINADA
+   (2026-12-15). Con la regla general de disponibilidad, `POSIBLE CIERRE` en Docente Designado
+   ocupa el curso: 9037–9040 caen como ocupados.
+10. **Escuela 0461** (cursos 9033, 9034, 9035): la exclusión por distancia fue revertida
+    (2026-12-15, vuelve al catálogo); hoy esos cursos están ocupados por CUIL cargado en la web.
 11. **MIÉRCOLES ACTIVO** (fue excluido y se reactivó): los grupos pueden incluir sesiones de miércoles; el patrón preferido del usuario son grupos tipo 9022+9042+9043+9044 que abarcan varios días, incluido el miércoles.
 12. Todos los cursos tienen el mismo peso (aún).
 
@@ -84,9 +87,12 @@ Regla de factibilidad (confirmada):
   - `MISMO_EDIFICIO` (traslado 0, empalme viable): DM0459-DM0465-MS0005 (Rawson 4541, PSM);
     MS0001-DM0456 (Maestro Gonzalez N.7, Merlo); DM0466-MS0016 (Rosas e/ Jujuy, Merlo).
   - `CERCANIAS` (traslado 10'): MS0075-MS0006, DM0456-MS0025, MS0013-MS0005, MT0004-MS0005,
-    MT0004-MS0001, MS0046-MS0048, MS0045-MS0048. **La cercanía se extiende automáticamente a los
+    MS0046-MS0048, MS0045-MS0048. **La cercanía se extiende automáticamente a los
     hermanos de edificio** (ej.: MS0013 vale también contra DM0459/DM0465; MS0025 contra MS0001;
-    MT0004 contra DM0456). MT0004 aún no tiene ofertas ni franjas: queda situada para el futuro.
+    MT0004 contra DM0456). MT0004 aún no tiene ofertas ni franjas: queda situada para el futuro
+    (coords cargadas 2026-12-18: Fleming 4133, Merlo).
+    **Corrección (2026-12-18, usuario)**: el par MT0004-MS0001 fue ELIMINADO — era un error;
+    medición real con coordenadas: 2.824 m (~17' con factor), no es cercanía de 10'.
   Todo par ausente sigue con 30'.
 - **Simulación de gap**: para probar "¿qué pasaría con traslado de X minutos?" se corre una copia
   temporal del pipeline con el gap cambiado; las salidas oficiales se regeneran siempre con la regla
@@ -109,9 +115,14 @@ Regla de factibilidad (confirmada):
 3. Tiempos reales de traslado por par de sedes (hoy: 30 min uniforme). El usuario indica que hay escuelas a MENOS de 30 min entre sí: la aproximación uniforme las penaliza de más. Faltaría afinar cuáles pares de sedes quedan cerca y permitirles menos separación.
 4. Geografía real de las sedes para ordenar dentro de cada día.
 5. Índice por curso (curso → sus mejores combinaciones) para consulta en vivo.
-6. Horarios ocupados: ver sección propia arriba — REGLA GENERAL para todas las asignaturas; el usuario los ajustará según cambien sus compromisos.
-7. Escuelas lejanas: se acumulan a medida que el usuario las detecta — REGLA GENERAL acumulativa, 34 escuelas (33 MS/MT + DM0461 de Adultos):
-   - Lista completa: MS0002, MS0008, MS0015, MS0023, MS0027, MS0028, MS0029, MS0031, MS0032, MS0033, MS0036, MS0038, MS0040, MS0043, MS0047, MS0050, MS0053, MS0054, MS0056, MS0058, MS0059, MS0062, MS0064, MS0065, MS0071, MS0072, MS0073, MS0077, MS0080, MS0081, MS0082, MS0083, MS0084 (MS0007 vigente en turnos diurnos; agregadas por el usuario: MS0027, MS0050, MS0032, MS0081) + **DM0461** (Adultos, excluida por distancia; misma escuela física que el 0461 excluido en el análisis C3Z original — reconfirmada por el usuario 2026-12-13).
+6. **Criterio de acumulación de cargos** (planteado por el usuario 2026-12-17, pendiente de modelar): al acumular 2 cargos con empalme de poco tiempo de espera, la distancia se JUSTIFICA — ir UNA vez a una escuela lejana puede convenir más que ir 3 veces a una cercana (ej. usuario: 1 viaje a DM0461 vs 3 viajes a MS0001). Es una situación poco frecuente y matemáticamente difícil de estimar: requeriría ponderar frecuencia de viajes por sede dentro de una combinación, no solo distancias por par. Revisar cuando se aborde la ponderación de catálogos.
+    - **Matices del usuario (2026-12-17, caso 5790 @ MS0007)**: escuela "lejana pero no tanto"; se justifica porque es UN solo viaje semanal que cubre 2 cursos. NO se justificaría si la escuela estuviera más lejos, o si la cursada durara menos de 3 horas sin tiempos muertos. Variables en juego: distancia (moderada), frecuencia de viajes (baja, por acumulación de cursos en el mismo viaje) y duración/bloque de la permanencia. Cualquier modelo futuro de justificación de viaje debe considerar esas tres.
+7. Horarios ocupados: ver sección propia arriba — REGLA GENERAL para todas las asignaturas; el usuario los ajustará según cambien sus compromisos.
+    - **Regla permanente (2026-12-15):** `horarios_ocupados.md` SOLO se modifica por orden directa del usuario. Los CUIL cargados en la web son evidencia de ocupación de cursos, nunca fuente de horarios ocupados del docente. Si se detecta el CUIL del usuario (20217355827) en cursos que el usuario no informó, NO actualizar horarios ocupados: informarlo de inmediato como dato importante (integridad de datos: sus datos primero). La coincidencia de prefijo/dígito verificador al enmascarar CUILs no es prueba de identidad — verificar el valor completo.
+7. Escuelas lejanas: se acumulan a medida que el usuario las detecta — REGLA GENERAL acumulativa, 33 escuelas MS/MT (DM0461 fue readmitida el 2026-12-15 y confirmada fuera de exclusiones el 2026-12-17):
+   - **La lista vigente es la del codigo**: constante `EXCL` en `herramientas/pipeline_asignatura.py`. Esta lista en el doc es informativa y puede quedar atras — ante discrepancia, manda el codigo.
+   - Lista completa: MS0002, MS0008, MS0015, MS0023, MS0027, MS0028, MS0029, MS0031, MS0032, MS0033, MS0036, MS0038, MS0040, MS0043, MS0047, MS0050, MS0053, MS0054, MS0056, MS0058, MS0059, MS0062, MS0064, MS0065, MS0071, MS0072, MS0073, MS0077, MS0080, MS0081, MS0082, MS0083, MS0084 (agregadas por el usuario: MS0027, MS0050, MS0032, MS0081). **DM0461 y MS0007 NO están excluidas** (usuario 2026-12-17: quitadas de las excluidas por distancia; DM0461 ya habia sido readmitida el 2026-12-15). MS0007 participa en TODOS los turnos (la restriccion solo-diurna quedo sin efecto).
+  - **MS0007 y DM0461 son el mismo establecimiento físico** (Curupaytí 714, Merlo — confirmado por el usuario 2026-12-17): para traslados cuentan como MISMA sede (empalme en el borde viable, gap 0); registadas en MISMO_EDIFICIO del pipeline y con coordenadas compartidas en escuelas_coords.json. **POLÍTICA (2026-12-17): mientras el usuario tenga cursos tomados en esa escuela, SIN ningún tipo de exclusión** (ni distancia, ni turno, ni comodines); si el viaje se justifica lo valora el usuario — un empalme con cero tiempos muertos lo justificaría aún más. No re-agregar exclusiones sin orden directa.
 
 ## Consolidado de vacantes (REGLA GENERAL, 2026-12-13)
 - `herramientas/consolidar.py` fusiona TODOS los archivos origen DD-*-2026.xlsx en
@@ -126,8 +137,199 @@ Regla de factibilidad (confirmada):
   misma asignatura de otra rama se realiza otro día por separado. Nunca mezclar vacantes de
   ambas ramas en un mismo análisis.
 
+- **Orígenes de datos online (planillas Google del operador autorizado; 2026-12-15)**: el pipeline
+  procesa directamente la export xlsx de las planillas publicadas, con la misma estructura que los
+  archivos locales (encabezados fila 6, datos fila 7, col 21 = CUIL). Enlaces vigentes:
+  - Secundaria: https://docs.google.com/spreadsheets/d/16PaJ8v-WLZJBpM36d4_FyoOWMbYo3qLmpwiUM07FLHs/edit?gid=0#gid=0
+  - Adultos: https://docs.google.com/spreadsheets/d/1SzLRC6nLRhQTIJv2V6MFNG84qt_dlnie3U7SFd-0rak/edit?gid=0#gid=0
+  (Enlaces informativos; **la lista funcional de URLs vive en `herramientas/actualizar_origenes_web.py`** — ante discrepancia, manda el codigo.)
+  - Técnica (rama aún no procesada; disponible para análisis futuro):
+    https://docs.google.com/spreadsheets/d/1GH9TXm1oE4y1LCKUSeouRGQYv554uuAdw5JjccuGLqM/edit?gid=0#gid=0
+  Descarga: `curl -sL "<enlace>/export?format=xlsx&gid=0" -o entradas/DD-<nivel>-Google-<anio>.xlsx`.
+  **Los archivos DD-<nivel>-Google-<anio>.xlsx son la copia local COMPLETA de la fuente de verdad
+  (la web)**: se descargan SIN recortes ni limpieza (export integra, todas las columnas y filas) y
+  son los que el pipeline debe procesar preferentemente; sus hermanos son Secundaria, Adultos y
+  Tecnica. Las copias limpiadas/manipuladas quedan aparte con otro nombre (ej. DD-Secundaria-2026.xlsx).
+  **Formulas aplanadas (2026-12-15)**: la export trae Direccion/Localidad y otras columnas como
+  formulas VLOOKUP contra la hoja 'Soporte', que NO viaja en la export (solo 'Vacantes'): Excel
+  las recalcula a vacio. Actualizar con `python herramientas/actualizar_origenes_web.py [Secundaria
+  Adultos Tecnica]`: descarga y reemplaza cada formula por su valor cacheado (los TEXTOS quedan
+  fijos en el archivo local).
+
+- **Ejecución en lote y frescura (2026-12-15; decisión usuario)**: el pipeline acepta VARIAS
+  asignaturas por corrida (`python herramientas/pipeline_asignatura.py FQA,NTI,C3Z <origen>` o
+  `ALL` para todas las presentes en el origen) y parsea el origen UNA sola vez. Frescura: si el
+  origen es `DD-<nivel>-Google-<anio>.xlsx` con más de 6 hs (configurable con EDAD_MAX_HORAS;
+  FORZAR_WEB=1 fuerza), se re-descarga y aplana automáticamente antes de procesar; con el local
+  fresco no se toca la red. Los orígenes no web (históricos, consolidado, _simu) no tienen
+  chequeo de edad.
+  Los archivos históricos son útiles para análisis: si la planilla online no está disponible o se
+  necesita un corte histórico, se procesa con la copia local disponible (entradas/ guarda copias con
+  y sin limpieza, ej. DD-Secundaria-2026_simu.xlsx). La export trae las referencias como float y el
+  pipeline las tolera (`ref_int`). Salidas con prefijo `27DD` (año de la celda A1 del origen + DD).
+  **Respaldo automatico (2026-12-15)**: en CADA ejecucion el pipeline copia COMPLETO el origen usado
+  (todas las columnas y formatos, copia a nivel de archivo) a `entradas/respaldo-<tag>.xlsx` — una
+  ultima version por origen; la version web es la fuente de verdad.
+
+- **Franjas ocupadas y escuelas excluyentes: un solo docente (2026-12-15)**: el análisis modela HOY
+  UN único postulante; `FR` (franjas ocupadas con ubicación, en `pipeline_asignatura.py` y
+  `correcciones.py`) corresponde a SUS otros cargos y es la única franja vigente. Verificado en la
+  primera corrida de la rama Técnica (FQA): las 10 caídas en P3 por franjas son correctas. Queda
+  anotado como posibilidad futura manejar VARIOS docentes (múltiples juegos de franjas ocupadas y
+  escuelas excluyentes por docente); hoy no hay mecanismo para eso.
+
+- **Disponibilidad: curso ocupado (2026-12-15; REGLA GENERAL, reemplaza al método conservador)**:
+  un curso está OCUPADO si tiene dato en **CUIL o en Docente Designado — basta UNA de las dos**
+  (cae en P2 como `curso ocupado (Docente Designado y/o CUIL con dato)`). Regla permanente, sin
+  excepciones: `POSIBLE CIERRE` en Docente Designado TAMBIÉN ocupa (se eliminó la regla del
+  comodín 0465 el mismo día). `Cierre de curso` sigue cayendo en P0 con causa visible, y la
+  vacante cubierta en ROJO también ocupa. Orden de reglas en P2: ilegible → ocupado → EXCL →
+  MS0007. Auditoría 3 ramas (2026-12-15): filas con solo una de las dos celdas existen
+  (Secundaria 4, Adultos 36, Técnica 1) — todas ocupan con esta regla. Impacto C3Z:
+  elegibles 11 → 4 (9026, 9027, 9045, 9046).
+  **Salvaguarda de orden de días**: `cargar_origen` verifica que los días del origen estén en
+  orden canónico LUN..SAB (cualquier subconjunto, en orden); si un origen futuro rompe la regla,
+  el pipeline corta con mensaje claro en vez de etiquetar mal las salidas.
+  `no corresponde declarado por escuela`; `Cubierto por un titular...`); el texto de docente solo
+  cubre la regla de `cierre de curso` (caen0). Auditoría 3 ramas (2026-12-15): Secundaria 4
+  solo-docente/0 solo-CUIL; Adultos 36/0; Técnica 0/1 (ref 6012 CNT, ocupada por CUIL).
+
 - **Ubicacion y rol del consolidado (2026-12-13; aclaracion posterior)**: `DD-consolidado-2026.xlsx`
   vive en **entradas/** junto a los archivos origen DD-*-2026.xlsx. Es el archivo de entrada comun a todas las ejecuciones: los proximos
   procesos (pipeline, analisis por asignatura) toman datos de ALLI, salvo pedido explicito del
   usuario de usar otro origen. Funciona como cache compartida: regenerarlo con
   `python -X utf8 herramientas/consolidar.py` cuando cambien los archivos DD-* origen.
+
+## Ponderacion de escuelas (PILOTO ACTIVADO 2026-12-18 — sujeta a ajuste o reversion)
+
+> **ACTIVACION (2026-12-18)**: orden directa del usuario — el piloto esta EN VIGENCIA: el pipeline
+> (`herramientas/pipeline_asignatura.py`) excluye por banda efectiva ROJO/ROJO+ (via
+> `coords.banda_efectiva`, con rehabilitacion via ancla a nivel curso) y la lista manual de
+> escuelas excluidas quedo CONGELADA como comentario (sin efecto).
+> **Limitacion S5 pendiente**: la via "dia rentable" (§3) NO esta implementada (es a nivel
+> combinacion); ROJO+ y ROJO se rehabilitan hoy SOLO via ancla. Implementar a futuro si el
+> usuario lo ordena.
+>
+> **ADVERTENCIA**: seccion PILOTO, resultado de un analisis exploratorio con el usuario. Al
+> ACTIVAR (2026-12-18) las reglas de abajo SI rigen el filtro de elegibles del pipeline (bandas,
+> exclusion y rehabilitacion via ancla); el resto de la ponderacion (ordenamiento, informes)
+> sigue como especificacion. Son varias reglas anidadas con distinto peso cada una;
+> es facil ajustarlas o revertir toda la seccion (borrarla) si hay que reformular. Nada de lo que
+> sigue reemplaza las politicas vigentes de mas arriba (exclusiones actuales, politica DM0461/MS0007).
+>
+> **Migracion (definida 2026-12-18)**: al ACTIVAR el piloto (orden directa del usuario), valen las
+> bandas y la lista manual de escuelas excluidas (ver "Exclusion por distancia" mas arriba) DEJA DE
+> TENER EFECTO; queda congelada en este documento como referencia para revision futura (el historial
+> completo vive en git). Escuelas SIN coordenadas cargadas: entran SIN exclusion y SIN banda base;
+> el sistema debe solicitar sus coordenadas para poder ponderar el resto de las condiciones
+> (el modo `--verificar` de `coords.py` ya lista esas escuelas).
+
+### 0. Filosofia (principio rector)
+
+El analisis sirve para **conocer posibilidades, no para decidir solo**. El sistema pondera, ordena
+e informa; la decision fina es del docente caso por caso. Ninguna regla trunca opciones: las
+reordena o las marca. Generaliza el "Criterio de acumulacion de cargos" (ver Pendientes 6).
+
+### 1. Jerarquia de factores (de mayor a menor peso)
+
+1. **Situacion de revista** (mayor peso): Titular > Suplencia larga > Provisional (tecnica > no
+   tecnica). Titular: el lugar es suyo, si lo reemplazan lo reubican, no pierde el pago.
+   Provisional: en tecnica puede durar años; en otras ramas a fin de año pueden desplazarlo.
+   Suplencia: tiempo fijo, a veces mas larga que provisionales no tecnicas. Puede invertir lo que
+   dice la distancia: una suplencia larga vale mas que una provisional lejana.
+2. **Temporal**: rentabilidad del dia: enganches, tiempos muertos (~60' ORIENTATIVO, no cut-off:
+   65' no descarta), horas efectivas del dia.
+3. **Espacial**: banda base por distancia al domicilio (ver 2) y pertenencia a zona de ancla.
+4. **Relacional**: cursos acumulados en la escuela, historia ("malo conocido que bueno por
+   conocer"). Modificador fino, decide al margen.
+
+La ponderacion final es **COMBINATORIA** (2026-12-18): depende de cantidad de horas, distancia,
+banda y revista — cuanto mas lejos, menos relevante; cuanto mas cerca de una titular, mas relevante.
+No hay formula numerica: es criterio de ordenamiento para informes, no aritmetica.
+
+### 2. Orden 1 — Bandas espaciales
+
+- **Banda base**: solo distancia al domicilio (haversine), cortes VERDE <3 km, AMBAR 3-5,
+  ROJO 5-7, ROJO+ >7. Calculada por el sistema, inmutable, referencia auditable. Ajustar los
+  cortes es barato.
+- **Accesibilidad** (el mapa no es isotropico): niveles buena/media/mala por escuela o zona,
+  dato del usuario (default media; se declara solo lo que se desvia de media). Default del
+  sistema: **banda efectiva = banda base** (solo distancia) hasta que el usuario la ajuste; la
+  accesibilidad se declara escuela por escuela a medida que aparecen cursos elegibles.
+- **Storage (DRY)**: accesibilidad y banda efectiva viven como campos opcionales por escuela en
+  `entradas/escuelas_coords.json` (fuente unica de coordenadas; `coords.py` preserva campos extra
+  al reescribir). Sin campo, efectiva = base.
+- **Banda efectiva**: el usuario la modifica de forma directa y puntual combinando base +
+  accesibilidad. Ejemplos reales: DM0458 rojo->ambar (buena); MS0071 y MS0082 ambar->rojo (mala);
+  MS0006 verde->ambar (media en zona de dificil acceso; la cercania compensa a medias).
+- **Todos los calculos usan la banda efectiva**; la base queda visible como ancla.
+- **Ponderacion comparativa**: un ambar efectivo puede superar a un verde efectivo (ej. MS0001 y
+  sus cercanas de Merlo centro ponderan mejor que MS0006, que esta mas cerca pero de acceso medio).
+
+### 3. Orden 2 — Rehabilitacion temporal (condicional a la combinacion)
+
+**Anclas (2026-12-18)**: toda escuela con cursos tomados en `horarios_ocupados.md` es ancla, con
+radio UNICO de 1550 m — el radio NO depende de la situacion de revista (2026-12-18); la revista
+pesa en la ponderacion combinatoria (§1), no en el radio. Un curso marcado DEBIL **no genera
+ancla**; si la escuela tiene otros cursos no debiles, esos anclan igual y el debil solo se marca
+en el informe. Todo informe debe ACLARAR explicitamente cuando omite/invalida un curso debil:
+es una decision intencional, no un error.
+**ZONA (2026-12-18)**: la zona es la union de los radios de 1550 m alrededor de las escuelas
+donde tengo cursos tomados / ocupo horario. No hay otra definicion de zona: la via "dia rentable"
+tambien se evalua dentro de esas zonas.
+
+Una escuela en ROJO efectivo deja de estar excluida si alguna via se cumple:
+
+- **Via ancla**: escuela dentro de la zona (<= 1550 m de un ancla; el radio 1550 m es unico y su
+  valor global es ajustable) con enganche temporal ese dia.
+  Enganche (2026-12-18): tiempo muerto total orientativo < 1 h (viaje incluido), O compensacion
+  por ratio: un tiempo muerto mayor se compensa con un bloque mayor de horas efectivas
+  consecutivas — regla: horas efectivas >= 3 x tiempo muerto acumulado (ej. 2 h efectivas
+  toleran <= 40' de muertos; 6 h efectivas, hasta 2 h).
+- **Via dia rentable**: horas efectivas en la zona con tiempos muertos chicos, aun sin ancla
+  operando ese dia. NOTA: ambas vias comparten la MISMA condicion espacial (estar en zona); se
+  diferencian solo en el requisito temporal (coincidencia ese dia vs. armar horas efectivas en la
+  zona aunque ningun curso del ancla opere ese dia). **El umbral depende de la banda (gradiente)**: ROJO es el limite — ROJO
+  (5-7 km): >= 3 h efectivas; AMBAR (3-5 km): >= 2 h. **PISO GENERAL (2026-12-18)**: cualquier
+  caso que el gradiente marque por debajo de 2 h aplica igualmente 2 h — por AL MENOS 2 h
+  efectivas, si no, el dia no interesa. VERDE: no requiere rehabilitacion.
+
+**Gradiente por banda (opcion B, 2026-12-18)**: la distancia extrema exige justificativo
+estructural, no solo aritmetica del dia:
+
+- **ROJO (5-7 km)**: rehabilitable por cualquiera de las dos vias (ancla o dia rentable).
+- **ROJO+ (>7 km)**: rehabilitable SOLO via ancla; la via dia rentable no alcanza por si sola
+  (armar horas efectivas en zona muy lejana no paga el viaje sin un ancla que lo justifique).
+
+### 4. Reemplazo de cursos tomados debiles
+
+- "Debil" es un atributo que marca el usuario curso por curso (hoy: MT0003 martes). Se evalua
+  contra el dia completo con y sin el curso, no contra el curso aislado.
+- **Patron A**: debil y conveniente comparten zona del ancla (ej. DM0461).
+- **Patron B**: debil lejos de todo vs. elegible en zona mejor ubicada con coincidencia temporal
+  (ej. MT0003 martes vs. algo cerca de MS0005); el motor es mejora neta de rentabilidad del dia.
+- La revista modula: reemplazar lo provisional es barato; tocar titularidad o suplencia larga es
+  caro. La relacion acumulada con la escuela tambien pesa ("malo conocido").
+
+### 5. Tablero de situaciones de revista (dato del usuario, 2026-12-18)
+
+La situacion de revista se registra POR ESCUELA (todos sus cursos comparten situacion); al
+implementar registro por curso, se distribuye a cada curso para el historial futuro.
+
+| Escuela | Situacion | Ancla? (radio unico 1550 m, no depende de revista) |
+|---|---|---|
+| DM0461 (9033+9035 VIE) | Titular | Si |
+| MS0007 | Mismo edificio fisico que DM0461 (Curupayti 714). REGLA DE SEDE (2026-12-18, opcion F2): el edificio hereda la situacion de revista mas fuerte del/de los cursos TOMADOS en ese edificio (transitiva dentro del grupo MISMO_EDIFICIO); escuelas del edificio sin cursos propios no aportan revista propia | Si (misma sede) |
+| MS0005, MS0009 | Suplencia de larga duracion | Si |
+| MT0003 (martes) | Provisional (DEBIL: no genera ancla) | No |
+| MS0004 | Provisional | Si |
+
+Rama tecnica: por codigo de escuela, formato `MT*`; el resto (`MS*`, `DM*`, otras) no tecnicas.
+
+### 6. Datos de soporte ya relevados
+
+- Distancias domicilio->escuela: fuente `entradas/escuelas_coords.json` (haversine; DM0458
+  corregida 2026-12-18 a Sullivan 1200, San Antonio de Padua).
+- Radio 1550 m de DM0461: MS0085 (270 m), MS0033 (733 m), MS0041 (1080 m), MS0027 (1471 m),
+  MS0021 (1505 m). De esas, < 5 km del domicilio: MS0085, MS0041, MS0021.
+- Traslado teorico con factor de seguridad: `coords.py` (km/40*60+3', x2 trafico urbano).

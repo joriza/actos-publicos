@@ -2,9 +2,10 @@
 
 Análisis de **ofertas laborales docentes** para agrupar cursos y **minimizar la cantidad de
 viajes a los establecimientos** durante la toma de turnos. El método es **general**: funciona
-sobre cualquier planilla de ofertas (`DD-*.xlsx`) y, dentro de ella, **de a una asignatura por
-vez** (las planillas nuevas traen el código de asignatura entre paréntesis en la celda, ej.
-`(FIS) FÍSICA`; las viejas traen una asignatura por archivo).
+sobre cualquier planilla de ofertas (`DD-*.xlsx`) y procesa **una o varias asignaturas por
+vez** (las planillas traen el código entre paréntesis en la celda, ej. `(FIS) FÍSICA`).
+Los orígenes vigentes son las **planillas Google del operador** (fuente de verdad), con copias
+locales completas en `entradas/DD-<nivel>-Google-<anio>.xlsx` y cache con frescura de 6 hs.
 
 ## Problema
 
@@ -30,11 +31,20 @@ paquetes obligatorios.
    sin solape **y** ≥30 min de separación. En la **misma escuela**, el empalme en el borde de la
    franja es viable (sin traslado). **El solape de ocupación nunca se relaja; solo el traslado**
    es afinable cuando existan tiempos reales.
-6. **Exclusiones de escuelas — regla general acumulativa** (31 escuelas, persisten entre
-   asignaturas, planillas y sesiones; lista completa en `reglas.md`). **MS0007 solo vale en turnos diurnos** (sesión nocturna o
-   turno V/N = excluida). C3Z excluye además 0461 por distancia; 0465 ("posible cierre") es
-   comodín de última instancia.
-7. **Orden de los listados**: más cursos → menos días → menos NP semanal (desempate: menor ref).
+6. **Exclusiones de escuelas — PILOTO DE PONDERACION (ACTIVADO 2026-12-18)**: ya no rige la lista
+   manual acumulativa (congelada como referencia en `reglas.md`). Ahora se excluye por **banda
+   efectiva ROJO/ROJO+** (distancia al domicilio, ajustable con accesibilidad; detalle en la
+   seccion "Ponderacion de escuelas"). Escuelas sin coordenadas: entran sin exclusion y el
+   pipeline pide aportarlas. **DM0461 y MS0007 SIN exclusion** (mismo edificio, Curupayti 714;
+   titularidad del docente; MS0007 vale en todos los turnos). Rehabilitacion via ancla a nivel
+   curso (<=1550 m de un ancla + enganche), marcada en stdout. La regla del comodin 0465 fue
+   **eliminada** (2026-12-15).
+7. **Disponibilidad — curso ocupado (2026-12-15, regla general)**: basta que **CUIL o Docente
+   Designado** tenga dato (una de las dos). El texto de Docente Designado que no es un docente
+   (ej. `POSIBLE CIERRE`, `no corresponde`) también ocupa desde que se eliminó el comodín.
+   `Cierre de curso` cae en P0 con causa visible. **Vacante cubierta en ROJO** = ocupada.
+8. **Orden de los listados**: más cursos → menos días → más empalmes plenos → más empalmes con
+   traslado → menos NP (decisión 2026-12-14).
 8. **Correcciones de dato**: se aplican solo con confirmación del usuario y quedan documentadas
    (ej. 9026 LUN `18:30-18:05` → `18:30-19:05`; 5464 JUE → `9:20-11:20`).
 9. Los escenarios de **días activos/inactivos son conmutables**: se regeneran bajo pedido.
@@ -47,10 +57,10 @@ paquetes obligatorios.
 
 ## El embudo (igual para toda asignatura)
 
-```
+```text
 PASO 0  Filas de la asignatura en la planilla          (cursos / escuelas)
 PASO 1  Limpieza de horarios (parser tolerante)        (sin pérdidas; ilegibles marcados)
-PASO 2  Exclusión de escuelas (regla general)          (filtro duro automático)
+PASO 2  Exclusion por banda efectiva ROJO/ROJO+     (piloto; rehabilitacion via ancla)
 PASO 3  Horarios ocupados con ubicación                (filtro duro automático)
 PASO 4  Selección del usuario (criterio propio)        (decisión humana)
 PASO 5  Combinación de todos los tamaños factibles, ordenada más cursos → menos días → menos NP
@@ -69,26 +79,55 @@ de entrada común** a las ejecuciones (funciona como caché compartida): los pro
 ahí salvo pedido explícito de otro origen. Regenerar con `python -X utf8 herramientas/consolidar.py`
 cuando cambien los `DD-*` de `entradas/`.
 
-`herramientas/pipeline_asignatura.py` automatiza el embudo por asignatura sobre un origen de
-`entradas/` (acepta rutas con directorio; el default es `entradas/DD-Secundaria-2026.xlsx`):
+`herramientas/pipeline_asignatura.py` automatiza el embudo sobre un origen de `entradas/`
+(acepta rutas con directorio). **Lote (2026-12-15)**: el origen se parsea UNA vez y cada
+asignatura genera sus salidas:
 
 ```
-python herramientas/pipeline_asignatura.py <CODIGO> [ARCHIVO]    # ej. MTM; IAF entradas/DD-IAF-2026.xlsx
+python herramientas/pipeline_asignatura.py <CODIGO>[,<CODIGO2>...] [ARCHIVO]   # ej. FQA,NTI,C3Z entradas/DD-Secundaria-Google-2026.xlsx
+python herramientas/pipeline_asignatura.py ALL <ARCHIVO>                       # todas las del origen
 ```
 
-Genera `salidas/<codigo>_<tag>_combinaciones.md/.xlsx` con: embudo, causa de caída por
-curso, tabla de elegibles y catálogo completo de combinaciones.
+**Frescura**: si el origen es `DD-<nivel>-Google-<anio>.xlsx` con más de **6 hs**
+(`EDAD_MAX_HORAS`; `FORZAR_WEB=1` fuerza), se re-descarga y aplana automáticamente con
+`herramientas/actualizar_origenes_web.py` (export Google → fórmulas a valores: Dirección/Localidad
+quedan como texto). Con el local fresco no se toca la red. Los orígenes no web (históricos,
+consolidado, `_simu`) no tienen chequeo de edad.
 
-**Consulta en vivo (PASO 4)**: en cada corrida el pipeline genera
-`salidas/<codigo>_<tag>_combinaciones_vivo.xlsx`: una sola hoja con los cursos elegibles
-arriba (columna **"Tomado"** para marcar con cualquier caracter los cursos llevados por otros,
-y columna **"Dirección"** como recordatorio de la escuela de cada curso)
-y todas las combinaciones abajo con una **columna de estado** calculada con funciones nativas
-de planilla (SUMPRODUCT+FIND, sin macros ni autofiltro): muestra `TOMADO` en cada grupo que
-incluye un curso marcado. Las marcas se conservan entre corridas y alimentan los catálogos
-filtrados `salidas/<codigo>_secundaria_combinaciones_disponible.md/.xlsx` cuando hay marcas
-(los completos quedan sin tocar). Quitar cursos nunca crea combinaciones nuevas (factibilidad
-pairwise), por lo que filtrar es suficiente y barato.
+Genera `salidas/27DD_<CODIGO>_<TAG>_comb_vivo[_sim].xlsx` con: leyenda A1 (elegibles, escuelas,
+cursos, combinaciones con desglose), cursos elegibles arriba y catálogo de combinaciones abajo
+(las de a 1 no se listan). Prefijo `27DD` = año de la celda A1 del origen + "Destino Definitivo";
+el `_sim` solo aparece con `EXCL_CURSOS_SIM=refs` (simulación no permanente que quita cursos).
+El markdown ya no se genera: el `_vivo.xlsx` contiene todo (decisión 2026-12-15). **Columna
+"Traslado" (2026-12-17)**: en el bloque de cursos, tiempo estimado domicilio→escuela con recargo
+de tráfico urbano ×2 (`coordenadas` de `entradas/escuelas_coords.json`; sin coords = celda vacía
+y aviso en pantalla).
+
+**Consulta en vivo (PASO 4)**: en cada corrida el pipeline genera el `_vivo.xlsx`: una sola hoja
+con los cursos elegibles arriba (columna **"Tomado"** para marcar con cualquier caracter los
+cursos llevados por otros, y columna **"Dirección"** como recordatorio de la escuela de cada
+curso) y todas las combinaciones abajo con una **columna de estado** calculada con funciones
+nativas de planilla (SUMPRODUCT+FIND, sin macros ni autofiltro): muestra `TOMADO` en cada grupo
+que incluye un curso marcado. Las marcas se conservan entre corridas. Quitar cursos nunca crea
+combinaciones nuevas (factibilidad pairwise), por lo que filtrar es suficiente y barato.
+
+**Respaldo automático**: en cada corrida queda `entradas/respaldo-<tag>.xlsx`, copia COMPLETA
+del origen usado (todas las columnas y formatos; última versión por origen).
+
+**Regresión**: `python herramientas/prueba_regla_ocupacion.py` (con el Python 3.11) valida la
+regla de ocupación y el sufijo `_sim`; falla con exit ≠ 0 si la regla se rompe.
+
+`herramientas/coords.py` + `entradas/escuelas_coords.json`: **fuente única de coordenadas** (DRY).
+Resuelve los enlaces "Ubicación en Maps" de los orígenes una sola vez (haversine para distancias;
+supuestos calibrables arriba del módulo: `KM_POR_HORA=40`, `MIN_BASE=3`, `RECARGO_TRAFICO=2.0`).
+Los enlaces que no exponen coordenadas se aportan a mano (entradas `modo: usuario`). CLI:
+`python herramientas/coords.py [--verificar COD1,COD2] <origenes.xlsx>` (verificar lista escuelas
+de elegibles sin coordenadas).
+
+`herramientas/generar_agenda.py` regenera `horarios_ocupados.xlsx` (STANDARD confirmado:
+tres hojas — `Agenda`, `Cuadro` y `Distancias`, esta última derivada automáticamente de
+`horarios_ocupados.md` + `escuelas_coords.json`). Con el Excel cerrado:
+`python -X utf8 herramientas/generar_agenda.py [PASO]`.
 
 **Limpieza automática del crudo**: salta las filas de notas del encabezado; excluye con causa
 visible las **vacantes en ROJO** (cubiertas, marca del operador), las filas con **"Cierre de
@@ -107,6 +146,7 @@ tolera los formatos que deja cada operador de carga (`hs` pegado, coma/punto dec
 |---|---|
 | `reglas.md` | Reglas completas, hallazgos y pendientes |
 | `horarios_ocupados.md` | **Fuente única** de los bloques ocupados (día, horario, escuela) |
+| `entradas/escuelas_coords.json` | **Fuente única de coordenadas** (domicilio + escuelas; lat/lng por código, `modo: auto` desde enlaces goo.gl o `modo: usuario` aportadas a mano) |
 | `ejemplo_formato_cuadro.md` | Plantilla del formato de tabla |
 | `especificacion_listado_pares_sin_mier_jue.md` | Especificación C3Z (S1-S22) |
 | `especificacion_nti_combinaciones_seleccion.md` | Especificación NTI con selección (S1-S25) |
@@ -115,11 +155,21 @@ tolera los formatos que deja cada operador de carga (`hs` pegado, coma/punto dec
 
 | Archivo | Contenido |
 |---|---|
-| `DD-Secundaria-2026.xlsx` | Origen Secundaria (multi-asignatura, reglas vigentes) |
-| `DD-Adultos-2026.xlsx` | Origen Adultos |
-| `DD-IAF-2026.xlsx`, `DD-NTI-2026.xlsx`, `DD-c3z-2026.xlsx`, `DD-FQA-2026.xlsx` (en `salidas/`) | Orígenes de una asignatura (etapa vieja) |
+| `DD-Secundaria-Google-2026.xlsx` | **Fuente de verdad local (Secundaria)** — export Google completa, con textos (fórmulas aplanadas) |
+| `DD-Adultos-Google-2026.xlsx` | **Fuente de verdad local (Adultos)** — idem |
+| `DD-Tecnica-Google-2026.xlsx` | **Fuente de verdad local (Técnica)** — idem; rama aún no procesada |
+| `respaldo-<tag>.xlsx` | Respaldo automático por corrida (copia completa del origen usado) |
+| `DD-Secundaria-2026.xlsx` | Origen Secundaria histórico (copias limpiadas a mano) |
+| `DD-Secundaria-2026_simu.xlsx` | Copia para simulaciones de disponibilidad |
+| `DD-Adultos-2026.xlsx` | Origen Adultos histórico |
+| `DD-IAF-2026.xlsx`, `DD-NTI-2026.xlsx`, `DD-c3z-2026.xlsx` | Orígenes de una asignatura (etapa vieja) |
 | `DD-Secundaria-2026-ant.xlsx` | Versión limpiada a mano, superada (referencia histórica) |
-| `DD-consolidado-2026.xlsx` | **Consolidado**: fusión de los orígenes con campo Rama; entrada común/caché — regenerar con `consolidar.py` |
+| `DD-consolidado-2026.xlsx` | **Consolidado**: fusión de los orígenes con campo Rama — regenerar con `consolidar.py` |
+
+Los enlaces de las planillas Google del operador están en `reglas.md`; actualizar las copias
+locales con `python herramientas/actualizar_origenes_web.py` (descarga + aplanado de fórmulas).
+Las planillas online son la **fuente de verdad**; si no están disponibles se procesa con la
+copia local disponible (archivos históricos = útil para análisis y cortes históricos).
 
 Las correcciones de dato confirmadas viven en `herramientas/correcciones.py` (fuente única,
 compartida por pipeline y consolidador).
@@ -140,6 +190,25 @@ Columnas: **Grupo** (cursos con `+`) | **Días** | **NP por día** (`X'` = minut
 
 Registro real de lo procesado: resultados e inconvenientes encontrados y cómo se resolvieron.
 
+### Era web (2026-12-15): orígenes Google del operador, lote y regla de ocupación
+
+- **Orígenes con textos**: la export Google trae Dirección/Localidad como fórmulas VLOOKUP a la
+  hoja `Soporte` que no viaja en la export — `actualizar_origenes_web.py` las aplana a valores.
+- **Verificaciones independientes APROBADAS (gentle-ai-verify)**: refactor en lote (equivalencia
+  fila a fila vs git HEAD) y regla de ocupación (4/4 puntos).
+- **NTI**: 39 cursos → 6 elegibles (3436, 3438, 3439, 3440, 3451, 3464) → 47 grupos (máx 5);
+  los 6 cursos con CUIL cargado por el operador caen ocupados (3430, 3431, 3433, 3446, 3448,
+  3449) — ninguno era elegible.
+- **C3Z (Adultos-web)**: el operador cargó CUILs nuevos en 10 cursos (9020, 9021, 9029, 9030,
+  9031, 9033, 9034, 9035, 9036, 9043) → elegibles 11 → **4** (9026, 9027, 9045, 9046), 7 grupos.
+- **FQA (Técnica-web)**: 11 cursos → 1 elegible (6043) — las franjas ocupadas con ubicación
+  aplican (un solo docente postulante).
+- **Auditoría de disponibilidad 3 ramas**: filas con solo una de las dos celdas (CUIL/Docente)
+  existen: Secundaria 4, Adultos 36 (`POSIBLE CIERRE`), Técnica 1 — con la regla general todas
+  ocupan salvo que el operador las libere.
+- **FQA regenerado con reglas vigentes**: 12 elegibles / 479 grupos desde el consolidado
+  (pendiente histórico cerrado).
+
 ### Planillas C3Z / NTI / IAF / FQA (una asignatura por archivo, reglas viejas)
 
 Las salidas `pares_*`, `agrupamientos_*`, `combinaciones*`, `nti_*`, `iaf_combinaciones.*` y
@@ -158,9 +227,11 @@ Las salidas `pares_*`, `agrupamientos_*`, `combinaciones*`, `nti_*`, `iaf_combin
   cursos). Única anomalía de horario de la planilla. **Pendiente regenerar con franjas con
   ubicación** — puede revivir cursos.
 
-### Planilla Secundaria 2026 (`DD-Secundatia-2026.xlsx`) — multi-asignatura, reglas vigentes
+### Planilla Secundaria 2026 (`DD-Secundatia-2026.xlsx`) — multi-asignatura, HISTORIAL
 
-1782 cursos con código de asignatura válido, 81 asignaturas, trabajo de a una. Totales por
+Seccion historica (reglas de esa época, ya superadas: hoy manda el piloto de ponderacion de
+`reglas.md`; MS0007 vale en TODOS los turnos desde 2026-12-17). Se conserva por trazabilidad de
+incidentes y decisiones. Totales por
 asignatura: `salidas/cursos_por_asignatura.xlsx`.
 
 - **FIS**: 8 cursos → **0 elegibles** (4 por escuelas excluidas, 4 por franjas de viernes).
@@ -169,7 +240,8 @@ asignatura: `salidas/cursos_por_asignatura.xlsx`.
   con ubicación; **3449 cayó por gap de 25'** < 30 a una franja en escuela distinta — ese caso
   fijó la regla de que el chequeo contra franjas exige separación, no solo ausencia de solape.
 - **IAF Secundaria**: 9 elegibles → 119 grupos. **Incidente resuelto**: una corrida previa dio
-  10 elegibles por no aplicar bien la regla MS0007-solo-diurna al curso 5790 (LUN 20:20-22:10);
+  10 elegibles por no aplicar bien la regla MS0007-solo-diurna (regla OBOLETA: eliminada
+  2026-12-17, MS0007 vale en todos los turnos) al curso 5790 (LUN 20:20-22:10);
   detectado al comparar contra el archivo IAF viejo, corregido y regenerado.
 - **MTM** (materia de bajo puntaje del usuario — catálogo preparatorio): 128 cursos → 10
   elegibles → 53 grupos (máx 4; las exclusiones de MS0027 y MS0050 retiraron 2 cursos y
@@ -179,10 +251,32 @@ asignatura: `salidas/cursos_por_asignatura.xlsx`.
 - **Cursos esperando traslados reales**: 5785, 5787, 5826 (gap 15' a MS0005) y 3449 (gap 25' a
   MT0003) — 3 mediciones de distancia los revivirían.
 
+## Ponderacion de escuelas (PILOTO ACTIVADO 2026-12-18)
+
+Reemplaza a la lista manual de escuelas excluidas (congelada como referencia en `reglas.md`).
+Reglas completas: seccion "Ponderacion de escuelas" de `reglas.md`; doc de implementacion en
+`odd/tasks/piloto-ponderacion-escuelas.md`. Resumen operativo:
+
+- **Banda base**: haversine domicilio->escuela (VERDE <3 km, AMBAR 3-5, ROJO 5-7, ROJO+ >7);
+  la calcula `coords.py`.
+- **Banda efectiva**: campo opcional `banda_efectiva` por escuela en `entradas/escuelas_coords.json`
+  (default: igual a la base). Es la que usan todos los calculos. Declaradas hoy: DM0458 y MS0006
+  AMBAR, MS0071 y MS0082 ROJO.
+- **Excluidas**: efectiva ROJO/ROJO+. Sin coordenadas: entran sin exclusion y el pipeline pide
+  aportar coords (aviso en stdout).
+- **Rehabilitacion via ancla** (nivel curso): escuela rojo/rojo+ a <=1550 m de un ancla (escuela
+  con franja ocupada que no sea debil; hoy DM0461, MS0005, MS0009, MS0004; MT0003 es debil y no
+  ancla) con enganche ese dia (muertos <60' o efectivas >=3x muertos). Queda marcada en stdout.
+- **Columna Banda** en el bloque de cursos de cada vivo (`*_comb_vivo.xlsx`).
+- **Pendiente**: via "dia rentable" (>=3 h en zona sin ancla operando) a nivel combinacion.
+
 ## Pendientes generales
 
-- Regenerar FQA con las reglas vigentes (franjas con ubicación).
-- Tiempos reales de traslado por par de sedes (hoy 30' uniforme; 4 cursos en el limbo, ver historial).
+- Traslados por par de sedes: parcialmente resuelto (coords cargadas; excepciones `CERCANIAS` con
+  traslado 10'). Fuera de esos pares sigue 30' uniforme. **Siguen cayendo por gap los 4 cursos del
+  limbo del historial** (5785 y 5787 @ MS0003, 5826 @ MS0075 hacia MS0005; 3449 @ MS0037 hacia
+  MT0003): las coordenadas cargadas confirmaron que NO son cercanas a esas sedes (MS0003 esta a
+  5,8 km de MS0005), asi que no reviven salvo que el usuario defina nuevos pares de cercania.
 - Ponderar duración de sesión (hoy es dato informativo, no ranking).
 - Índice por curso (curso → sus mejores combinaciones) para consulta en vivo.
 - Selección del usuario (PASO 4) para FQA, IAF y MTM.

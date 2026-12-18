@@ -1,33 +1,100 @@
-"""Pipeline por asignatura sobre DD-Secundatia-2026.xlsx (version validada en NTI/IAF).
-Reglas: exclusion acumulativa de escuelas + MS0007 solo diurna (turno V/N o
-sesion >= 19:00); franjas con ubicacion (sin solape y separacion >= traslado minimo entre
-escuelas distintas: 0' mismo edificio, 10' cercanas, 30' general); orden mas cursos ->
-menos dias -> mas empalmes plenos -> mas empalmes con traslado -> menos NP."""
+"""Pipeline por asignatura(s) sobre un origen DD-*-*.xlsx (version validada en NTI/IAF).
+Reglas: exclusion acumulativa de escuelas; MS0007 sin restriccion de turno (el usuario la quito 2026-12-17 junto con DM0461 de las excluidas por distancia);
+franjas con ubicacion (sin solape y separacion >= traslado minimo entre escuelas distintas:
+0' mismo edificio, 10' cercanas, 30' general); orden mas cursos -> menos dias -> mas empalmes
+plenos -> mas empalmes con traslado -> menos NP.
+
+Ejecucion en lote (decision usuario 2026-12-15): el origen se parsea UNA vez y cada asignatura
+del lote genera sus salidas con esos datos. Frescura: si el origen es una planilla Google
+(DD-<nivel>-Google-<anio>.xlsx) con mas de 6 hs (EDAD_MAX_HORAS) se re-descarga y aplana
+automaticamente (herramientas/actualizar_origenes_web.py) antes de procesar; FORZAR_WEB=1
+fuerza la re-descarga. La web es la fuente de verdad; el local fresco es la via rapida.
+"""
 import itertools
 import os
 import re
+import shutil
+import subprocess
 import sys
+import time
 
 import openpyxl
+from coords import banda_efectiva as banda_efectiva_de
+from coords import cargar as cargar_coords
+from coords import traslado_txt
+from coords import zona_ancla as zona_ancla_de
 from correcciones import CORRECCIONES
+from horarios import f, hm_celdas, leer_franjas_ocupadas
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
 # convencion del proyecto: comentarios y salidas en espanol
 
-CODE = sys.argv[1].upper() if len(sys.argv) > 1 else 'MTM'   # codigo siempre en mayusculas (decision usuario)
+CODES_ARG = sys.argv[1].upper() if len(sys.argv) > 1 else 'MTM'   # codigo(s): 'NTI' o 'NTI,FQA' o 'ALL'
 ARCHIVO = sys.argv[2] if len(sys.argv) > 2 else 'entradas/DD-Secundaria-2026.xlsx'
 # tag de salida: 'secundaria' para el origen historico; para otro origen se deriva del nombre
 # del archivo (entradas/DD-Adultos-2026.xlsx -> 'adultos'). Acepta rutas con directorio.
 # reinician al cambiar de archivo origen; las generales (franjas, exclusiones acumulativas) siguen aplicando.
-TAG = 'secundaria' if os.path.basename(ARCHIVO) == 'DD-Secundaria-2026.xlsx' else re.sub(r'^DD-|-2026\.xlsx$', '', os.path.basename(ARCHIVO)).lower()
+TAG_BASE = 'secundaria' if os.path.basename(ARCHIVO) == 'DD-Secundaria-2026.xlsx' else re.sub(r'^DD-|-2026(_simu)?\.xlsx$', '', os.path.basename(ARCHIVO)).lower()
 # validacion temprana: un argumento fuera del formato esperado (con directorio, otro sufijo o
 # mayusculas) produciria un tag invalido y fallaria a mitad de corrida, con salidas parciales
-if not re.fullmatch(r'[a-z0-9_-]+', TAG):
+if not re.fullmatch(r'[a-z0-9_-]+', TAG_BASE):
     sys.exit(f"nombre de origen no soportado: {ARCHIVO!r} (se espera DD-<tag>-<anio>.xlsx)")
 
-EXCL = {'MS0002','MS0008','MS0015','MS0023','MS0027','MS0028','MS0029','MS0031','MS0032','MS0033','MS0036','MS0038','MS0040','MS0043','MS0047','MS0050','MS0053','MS0054','MS0056','MS0058','MS0059','MS0062','MS0064','MS0065','MS0071','MS0072','MS0073','MS0077','MS0080','MS0081','MS0082','MS0083','MS0084',
-        'DM0461'}  # C3Z/Adultos: escuela excluida por distancia (misma fisica que el 0461 del analisis original; reconfirmada por el usuario 2026-12-13)
-EXCL |= {'DM0455', 'DM0457'}  # excluidas a nivel general (usuario, 2026-12-14)
+# simulacion (no permanente): con EXCL_CURSOS_SIM='9029,9030,...' se sacan esos cursos de p3 solo
+# para esta corrida y la salida lleva sufijo _sim en el nombre del archivo
+SIM_CURSOS = {int(x) for x in os.environ.get('EXCL_CURSOS_SIM', '').replace(' ', '').split(',') if x}
+SUFIJO_SIM = '_sim' if SIM_CURSOS else ''
+# nota: la disponibilidad por Docente Designado/CUIL ya NO es simulacion (decision usuario
+# 2026-12-15: con una de las dos columnas con dato el curso esta ocupado, regla permanente);
+# el sufijo _sim queda solo para EXCL_CURSOS_SIM
+
+# frescura del origen web (decision usuario 2026-12-15): la web cambia a lo sumo cada 24 hs;
+# con un local mas fresco que eso se procesa directo, sin tocar la red
+MAX_HORAS = float(os.environ.get('EDAD_MAX_HORAS', '6'))   # decision usuario 2026-12-15: 6 hs (hubo cambios a mitad del dia; no es para refrescar constante)
+
+
+def ref_int(x):
+    """Referencia de curso como int, tolerante a la export de Google Sheets (ref como float '3428.0')."""
+    return int(float(str(x).strip()))
+
+
+def asegurar_origen_fresco(archivo):
+    """Si el origen es una planilla Google local mas vieja que MAX_HORAS (o FORZAR_WEB=1),
+    la re-descarga y aplana con actualizar_origenes_web.py. Devuelve la edad en horas."""
+    m = re.fullmatch(r'DD-([A-Za-z]+)-Google-20\d\d\.xlsx', os.path.basename(archivo))
+    if not m:   # origen no-web (historico, consolidado, _simu): sin chequeo de frescura
+        return None
+    edad_h = (time.time() - os.path.getmtime(archivo)) / 3600
+    if edad_h <= MAX_HORAS and not os.environ.get('FORZAR_WEB'):
+        print(f'origen local {os.path.basename(archivo)} con {edad_h:.1f} hs '
+              f'(menos de {MAX_HORAS:g} hs): se usa cache local, sin tocar la red')
+        return edad_h
+    nivel = m.group(1)
+    print(f'origen local con {edad_h:.1f} hs (>{MAX_HORAS:g} hs o FORZAR_WEB): actualizo desde la web ({nivel})')
+    r = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__) or '.', 'actualizar_origenes_web.py'), nivel])
+    if r.returncode != 0:
+        print(f'aviso: la actualizacion web fallo (exit {r.returncode}); se procesa con el local existente')
+    return (time.time() - os.path.getmtime(archivo)) / 3600
+
+
+# -----------------------------------------------------------------------------
+# PILOTO DE PONDERACION DE ESCUELAS (ACTIVADO 2026-12-18, orden directa del usuario;
+# reglas.md "Ponderacion de escuelas (PILOTO 2026-12-18)").
+# LISTA MANUAL CONGELADA — SOLO REFERENCIA DOCUMENTAL, SIN EFECTO (S1): la exclusion pasa a
+# ser por banda efectiva ROJO/ROJO+ (coords.banda_efectiva) con rehabilitacion via ancla.
+# Historial completo de la lista en git.
+# EXCL = {'MS0002','MS0008','MS0015','MS0023','MS0027','MS0028','MS0029','MS0031','MS0032','MS0033','MS0036','MS0038','MS0040','MS0043','MS0047','MS0050','MS0053','MS0054','MS0056','MS0058','MS0059','MS0062','MS0064','MS0065','MS0071','MS0072','MS0073','MS0077','MS0080','MS0081','MS0082','MS0083','MS0084'}  # exclusion acumulativa general (CONGELADA 2026-12-18)
+# DM0461: hubo exclusion por distancia (2026-12-13, revocada 2026-12-15). POLÍTICA (usuario
+# 2026-12-17): MS0007 y DM0461 SIN ningun tipo de exclusion mientras tenga cursos tomados en
+# esa escuela; si justifica el viaje lo valora el (un empalme con cero tiempos muertos lo
+# justificaria mas). No re-agregar a EXCL ni restricciones de turno sin orden directa.
+# EXCL |= {'DM0455', 'DM0457'}  # excluidas a nivel general (usuario, 2026-12-14) (CONGELADA)
+# -----------------------------------------------------------------------------
+
+# escuelas con curso marcado DEBIL por el usuario (atributo curso por curso, hoy MT0003 martes;
+# reglas piloto §4): un curso DEBIL NO genera ancla. Si la escuela tuviera otros cursos no
+# debiles, esos anclarian igual — hoy la constante es por escuela y se actualiza a mano.
+CURSOS_DEBILES = {'MT0003'}
 
 # escuelas que funcionan en el mismo edificio: traslado 0 entre cualquiera de sus miembros (empalme
 # viable, igual que sesiones de la misma sede). Grupo por linea.
@@ -35,6 +102,7 @@ MISMO_EDIFICIO = [
     frozenset({'DM0459', 'DM0465', 'MS0005'}),   # Rawson 4541, Parque San Martin
     frozenset({'MS0001', 'DM0456'}),             # Maestro Gonzalez N.7, Merlo
     frozenset({'DM0466', 'MS0016'}),             # Rosas e/ Jujuy, Merlo
+    frozenset({'DM0461', 'MS0007'}),             # Curupayti 714, Merlo (usuario 2026-12-17)
 ]
 
 # pares de escuelas realmente cercanas (menos de 5 cuadras, a pie menos de 10 min): entre ellas el
@@ -45,7 +113,7 @@ CERCANIAS = {
     frozenset({'DM0456', 'MS0025'}),
     frozenset({'MS0013', 'MS0005'}),
     frozenset({'MT0004', 'MS0005'}),   # MT0004 aun sin ofertas ni franjas; queda situada para el futuro
-    frozenset({'MT0004', 'MS0001'}),
+    # MT0004-MS0001 ELIMINADO (2026-12-18, usuario: era un error; medicion real 2.824 m ~17')
     frozenset({'MS0046', 'MS0048'}),
     frozenset({'MS0045', 'MS0048'}),
 }
@@ -69,196 +137,25 @@ def gap_min(e1, e2):
 
 # correcciones de dato confirmadas por el usuario (2026-12-13): fuente unica en correcciones.py,
 # compartida con consolidar.py para que el consolidado y el pipeline nunca diverjan
-FR = {0:[(510,750,'MS0005')],1:[(570,750,'MS0005'),(780,900,'MT0003')],
-      2:[(435,615,'MS0009'),(1050,1290,'MT0003')],3:[(1050,1290,'MT0003')],
-      4:[(460,640,'MS0005'),(960,1080,'MS0004')]}
+# franjas ocupadas: FUENTE UNICA horarios_ocupados.md (decision usuario 2026-12-15),
+# parseada por horarios.leer_franjas_ocupadas(); sin copia en codigo (DRY).
+FR, N_FRANJAS, _RUTA_FRANJAS = leer_franjas_ocupadas()
+# anclas del piloto (reglas piloto §3): toda escuela con franja ocupada en horarios_ocupados.md
+# (claves 'fe' de FR), salvo las DEBILES (CURSOS_DEBILES). Radio unico 1550 m (coords.RADIO_ANCLA_M).
+ANCLAS = sorted({fe for franjas in FR.values() for _fa, _fb, fe in franjas} - CURSOS_DEBILES)
+# grupos de edificio con ancla (regla de sede, reglas piloto §5): el edificio hereda la situacion
+# del ancla, asi que la exclusion por banda NO aplica a un ancla ni a sus hermanos de edificio
+# (hoy DM0461/MS0007, politica permanente 2026-12-17: sin ningun tipo de exclusion).
+_SEDE_ANCLA = {_GRUPO_DE.get(a, a) for a in ANCLAS}
+AGENDA = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'horarios_ocupados.xlsx')
+if os.path.exists(AGENDA) and os.path.getmtime(AGENDA) < os.path.getmtime(_RUTA_FRANJAS):
+    print('AVISO: horarios_ocupados.xlsx esta desactualizado (mas viejo que horarios_ocupados.md);'
+          ' regenerar con: python herramientas/generar_agenda.py')
 DIAS_BASE = ['LUN','MAR','MIE','JUE','VIE','SAB']   # recortada segun los dias del origen
-
-def f(m): return f"{m//60}:{m%60:02d}"
-
-def hm_celdas(s):
-    """Extrae TODAS las sesiones de una celda de horario.
-    Modelo del dato (regla del dominio confirmada por el usuario): los horarios vienen SIEMPRE
-    en pares inicio/fin, a veces 4 valores (dos sesiones en la misma celda); el separador
-    depende del operador que cargo el dato ('a', '-', espacio, nada).
-    Devuelve [(inicio, fin)] en minutos. 0 tokens = dia sin clase. Impares = dato ilegible."""
-    s = str(s).lower()
-    s = re.sub(r'hs\.?|\bha\b|\bde\b', ' ', s)          # ruido tipico
-    s = re.sub(r'(\d)\s*[.,;]\s*(\d)', r'\1:\2', s)    # coma/punto/punto y coma decimal -> ':'
-    s = re.sub(r'(\d)\s*-\s*(\d)', r'\1:\2', s)           # guion como separador h:m ('12-30' -> '12:30');
-                                                           # un rango real '19:50-21:00' ya trae ':' en ambos
-                                                           # lados y queda igual tras el tokenizado
-    s = re.sub(r':\s+(\d)', r':\1', s)                    # '17: 00' -> '17:00' (espacio suelto)
-    s = s.rstrip().rstrip(':')                              # '16:' -> '16' (minutos asumidos 00)
-    toks = re.findall(r'\d{1,2}:\d{2}|\d{3,4}|\d{1,2}', s)
-    if not toks:
-        return []
-    if len(toks) % 2 != 0:
-        raise ValueError(f'horarios impares (deben venir en pares): {toks} en {s!r}')
-    try:
-        vals = []
-        for x in toks:
-            if ':' in x:
-                h, mm = x.split(':')
-                vals.append((int(h), int(mm)))
-            elif len(x) >= 3:
-                vals.append((int(x[:-2]), int(x[-2:])))
-            else:
-                vals.append((int(x), 0))
-    except ValueError as e:
-        raise ValueError(f'token de horario no numerico: {toks} en {s!r}') from e
-    sesiones = []
-    for i in range(0, len(vals), 2):
-        (h1, m1), (h2, m2) = vals[i], vals[i + 1]
-        if h2 < h1:
-            h2 += 12
-        sesiones.append((h1 * 60 + m1, h2 * 60 + m2))
-    return sesiones
 
 def hm(s):
     """Compatibilidad: un unico rango."""
     return hm_celdas(s)[0]
-
-wb_val = openpyxl.load_workbook(ARCHIVO, data_only=True)   # crudo tal como llega (definitivo)
-wb_font = openpyxl.load_workbook(ARCHIVO)                 # para detectar vacantes en ROJO
-ws = wb_val.worksheets[0]
-ws_font = wb_font.worksheets[0]
-
-# localizar fila de encabezado (col A = 'Referencia' formato largo, o 'Ref' formato corto)
-# y derivar de ahi las columnas reales: los origenes varian (Secundaria: PID en F, dias L-P;
-# c3z: PID en D, dias L-S), asi que nada se asume por posicion fija
-fila_header = None
-for i, row in enumerate(ws.iter_rows(max_row=20, values_only=True), start=1):
-    if row[0] is not None and str(row[0]).strip().lower().startswith(('referencia', 'ref')):
-        fila_header = i
-        break
-assert fila_header, 'no encontre la fila de encabezado Referencia/Ref'
-_hdr = [str(v or '').strip().lower() for v in next(ws.iter_rows(min_row=fila_header, max_row=fila_header, values_only=True))]
-_DIAS_NOMBRE = {'lunes': 'LUN', 'martes': 'MAR', 'miercoles': 'MIE', 'miércoles': 'MIE',
-                'jueves': 'JUE', 'viernes': 'VIE', 'sabado': 'SAB', 'sábado': 'SAB'}
-col_pid = next((i for i, h in enumerate(_hdr) if 'pid' in h or h.startswith('asignatura')), None)
-cols_dias = [(i, _DIAS_NOMBRE[h]) for i, h in enumerate(_hdr) if h in _DIAS_NOMBRE]
-col_turno = next((i for i, h in enumerate(_hdr) if h.startswith('turno')), None)
-col_docente = next((i for i, h in enumerate(_hdr) if 'docente' in h), None)
-col_esc = next((i for i, h in enumerate(_hdr) if h.startswith('escuela')), None)
-col_dir = next((i for i, h in enumerate(_hdr) if h.startswith('direccion')), None)
-col_rama = next((i for i, h in enumerate(_hdr) if h.startswith('rama')), None)
-assert col_esc is not None and col_dir is not None, 'encabezado sin Escuela/Direccion'
-DIAS = [nom for _, nom in cols_dias]
-assert col_pid is not None and cols_dias, 'encabezado sin PID ni dias'
-print(f'entrada cruda: datos desde la fila {fila_header + 1} (PID col {col_pid + 1}, dias: {", ".join(DIAS)})')
-rows = []
-dudosos = []
-marcados_ilegibles: list[int] = []
-caen0 = []
-n0 = 0
-esc0 = set()
-DIRS = {}   # ref -> direccion de la escuela (recordatorio en la columna G de la consulta en vivo)
-RAMAS = set()   # valores de la columna Rama de los cursos matched (para el tag de salida)
-for fila_i, r in enumerate(ws.iter_rows(min_row=fila_header + 1, values_only=True), start=fila_header + 1):
-    if r[col_pid] is None:
-        continue
-    m = re.match(r'\(([^)]+)\)', str(r[col_pid]))
-    pid_cod = (m.group(1) if m else str(r[col_pid])).strip().upper()
-    if pid_cod != CODE:
-        continue
-    n0 += 1
-    m_esc = re.search(r'(MS\d+|MT\d+|DM\d+)', str(r[col_esc]))  # DM = escuelas de Adultos
-    esc = m_esc.group(1) if m_esc else ''
-    if col_rama is not None and r[col_rama] is not None:
-        RAMAS.add(str(r[col_rama]).strip().lower())
-    DIRS[int(str(r[0]))] = str(r[col_dir] or '').strip()
-    esc0.add(esc)
-    ses = []
-    dudoso_curso = False
-    for d, (ci, _nom) in enumerate(cols_dias):
-        c = r[ci]
-        if c is None or not str(c).strip():
-            continue
-        ilegible = False
-        if re.search(r'\d', str(c)):
-            try:
-                for a, b in hm_celdas(c):
-                    if a >= b or a < 300 or b > 1400 or b - a > 300:
-                        dudosos.append((r[0], DIAS[d], str(c), (a, b)))
-                        ilegible = True
-                    else:
-                        ses.append((d, a, b))
-            except Exception as e:
-                dudosos.append((r[0], DIAS[d], str(c), str(e)))
-                ilegible = True
-        if ilegible:
-            marcados_ilegibles.append(int(str(r[0])))
-            dudoso_curso = True
-    # correcciones de dato confirmadas por el usuario (ver CORRECCIONES): se aplican durante el
-    # parseo para que tambien rescaten filas TOTALMENTE ilegibles (que de otro modo caerian en
-    # caen0 sin llegar nunca al mecanismo de correccion, sin aviso ni rescue)
-    if int(str(r[0])) in CORRECCIONES:
-        ref_c = int(str(r[0]))
-        ses = [(d, a, b) for d, a, b in ses if d not in CORRECCIONES[ref_c]]
-        for d_c, rangos in CORRECCIONES[ref_c].items():
-            ses += [(d_c, a, b) for a, b in rangos]
-        ses.sort()
-        if ref_c in marcados_ilegibles:
-            marcados_ilegibles.remove(ref_c)
-        print(f'correccion de dato aplicada (confirmada por el usuario 2026-12-13): ref {ref_c}',
-              '->', ', '.join(f"{DIAS[d]} {f(a)}-{f(b)}" for d, a, b in ses))
-    if not ses and not dudoso_curso:
-        caen0.append((int(str(r[0])), esc, 'sin horario legible en toda la fila'))
-        continue
-    if not ses and not dudoso_curso:
-        caen0.append((int(str(r[0])), esc, 'sin horario legible en toda la fila'))
-        continue
-    # vacante cubierta en ROJO (marca del operador); usa la fila fisica real de esta fila de
-    # datos (antes se calculaba por posicion relativa y derivaba si el origen tiene filas sin PID)
-    c_ref = ws_font.cell(row=fila_i, column=1)
-    col = c_ref.font.color
-    es_roja = bool(col and col.type == 'rgb' and isinstance(col.rgb, str) and 'FF0000' in col.rgb.upper())
-    if es_roja:
-        caen0.append((int(str(r[0])), esc, 'vacante cubierta (roja)'))
-        continue
-    docente = str(r[col_docente] or '').strip() if col_docente is not None else ''
-    if 'cierre de curso' in docente.lower():
-        caen0.append((int(str(r[0])), esc, f'cierre de curso ({docente})'))
-        continue
-    rows.append((int(str(r[0])), esc, str(r[col_turno] or '') if col_turno is not None else '', ses))
-print(f'P0-1: {n0} cursos / {len(esc0)} escuelas; dudosos: {dudosos or "ninguno"}')
-for ref, esc, c in caen0:
-    print(f'  {ref} {esc}: {c}')
-print('cursos con horario ilegible (EXCLUIDOS por seguridad):', marcados_ilegibles or 'ninguno')
-
-p2 = []
-caen2 = []
-for ref, esc, turno, ses in rows:
-    if ref in marcados_ilegibles:
-        caen2.append((ref, esc, 'horario ilegible (excluido por seguridad, revisar dato)'))
-        continue
-    nocturna = any(a >= 19 * 60 for _, a, _ in ses)
-    if esc in EXCL:
-        caen2.append((ref, esc, 'escuela excluida (regla general)'))
-    elif esc == 'MS0007' and (turno in ('V', 'N') or nocturna):
-        caen2.append((ref, esc, 'MS0007 solo turnos diurnos (sesion nocturna)'))
-    else:
-        p2.append((ref, esc, ses))
-print(f'P2: quedan {len(p2)} (caen {len(caen2)})')
-
-p3 = []
-caen3 = {}
-for ref, esc, ses in p2:
-    causa = None
-    for d, a, b in ses:
-        for fa, fb, fe in FR.get(d, []):
-            if a < fb and fa < b:
-                causa = f"{DIAS[d]} {f(a)}-{f(b)} solapa franja {f(fa)}-{f(fb)}@{fe}"
-            elif fe != esc and not (b + gap_min(esc, fe) <= fa or fb + gap_min(esc, fe) <= a):
-                gap = fa - b if b <= fa else a - fb
-                causa = f"{DIAS[d]} {f(a)}-{f(b)} deja solo {gap}' a franja {f(fa)}-{f(fb)}@{fe} (necesita {gap_min(esc, fe)}')"
-    if causa:
-        caen3[ref] = (esc, causa)
-    else:
-        p3.append((ref, esc, ses))
-print(f'P3: quedan {len(p3)}: {sorted(r for r, _, _ in p3)}')
-refs3 = {r: (e, s) for r, e, s in p3}
 
 def compat(x, y):
     r1, e1, s1 = x
@@ -315,178 +212,397 @@ def n_empalmes(gr):
                 traslado += 1
     return plenos, traslado
 
-VIVO = f'salidas/DD_{CODE}_{TAG}_combinaciones_vivo.xlsx'
-# rama real desde la columna 'Rama' (origen consolidado): el nombre lleva la rama de los cursos
-# (ej. adultos), no la del archivo; con mas de una rama en la misma corrida, cae al tag del origen
-if col_rama is not None and len(RAMAS) == 1:
-    TAG = next(iter(RAMAS))
-    VIVO = f'salidas/DD_{CODE}_{TAG}_combinaciones_vivo.xlsx'
 _sd = Side(style='thin', color='CCCCCC')
 thin = Border(left=_sd, right=_sd, top=_sd, bottom=_sd)
 
-# PASO 4b: planilla de consulta en vivo. Un solo archivo con dos bloques en la misma hoja:
-# arriba los cursos elegibles con columna 'Tomado' (marca libre, cualquier caracter), abajo
-# todas las combinaciones con una PRIMERA COLUMNA DE ESTADO calculada con funciones nativas
-# (SUMPRODUCT+FIND, sin macros ni autofiltro): muestra 'TOMADO' si el grupo incluye algun
-# curso marcado arriba. La planilla se reescribe en cada corrida pero las marcas se leen
-# del archivo previo y se conservan; esas mismas marcas alimentan los _disponible.
-marcas_previas = {}
-if os.path.exists(VIVO):
-    wbv0 = openpyxl.load_workbook(VIVO)
-    wsv0 = wbv0.active
-    assert wsv0 is not None
-    for row in wsv0.iter_rows(min_row=3, values_only=True):
-        if len(row) < 4 or not isinstance(row[1], (int, float)):
-            continue  # fin del bloque de cursos (filas de combinaciones: col A formula, col B grupo texto)
-        marca = str(row[0] or '').strip()
-        if marca:
-            marcas_previas[int(row[1])] = marca
 
-tomados = {r for r in marcas_previas if r in refs3 and str(marcas_previas[r]).strip()}
-for ref, marca in sorted(marcas_previas.items()):
-    if ref not in refs3:
-        print(f'aviso: la marca de {ref} ({marca!r}) se pierde porque el curso ya no es elegible')
-print(f"consulta en vivo: {VIVO} ({len(p3)} elegibles, {len(tomados)} marcados como tomados)")
+def cargar_origen(archivo):
+    """Parsea el origen UNA vez para todas las asignaturas del lote. Cada fila con PID queda en
+    'parsed' con su causa de caida en P0 (None si pasa a P2); el filtro por asignatura se hace
+    despues, por lo que el costo de parseo no se multiplica por la cantidad de codigos."""
+    wb_val = openpyxl.load_workbook(archivo, data_only=True)   # crudo tal como llega (definitivo)
+    wb_font = openpyxl.load_workbook(archivo)                 # para detectar vacantes en ROJO
+    ws = wb_val.worksheets[0]
+    # nombre del documento publicado: la celda A1 trae 'Vacantes Destino Definitivo <ANIO>' (el nombre
+    # completo de Google, p.ej. '5️⃣ Secundaria - Vacantes...', no llega en la export). Del ANIO sale el
+    # prefijo de salidas '27DD' (Destino Definitivo + 2 ultimos digitos del año); fallback 26.
+    _m = re.search(r'20(\d{2})', str(ws['A1'].value or ''))
+    anio2 = _m.group(1) if _m else '26'
+    ws_font = wb_font.worksheets[0]
 
-def generar_catalogo(items, tomados_set, sufijo):
-    """Genera catalogo md para un universo dado; sufijo='' para el completo. El Excel es solo el vivo (decision usuario: el xlsx del catalogo era redundante)."""
-    grupos = []
-    for n in range(1, len(items) + 1):
-        for comb in itertools.combinations(items, n):
-            if all(compat(a, b) for a, b in itertools.combinations(comb, 2)):
-                dd, nn = np_dias(comb)
-                ee, et = n_empalmes(comb)
-                grupos.append((n, dd, ee, et, nn, tuple(sorted(x[0] for x in comb))))
-    # orden: mas cursos -> menos dias -> mas empalmes plenos -> mas empalmes con traslado -> menos NP
-    grupos.sort(key=lambda g: (-g[0], g[1], -g[2], -g[3], g[4], g[5]))
-    por_t = [(n, sum(1 for g in grupos if g[0] == n)) for n in range(1, max(g[0] for g in grupos) + 1)] if grupos else []
+    # localizar fila de encabezado (col A = 'Referencia' formato largo, o 'Ref' formato corto)
+    # y derivar de ahi las columnas reales: los origenes varian (Secundaria: PID en F, dias L-P;
+    # c3z: PID en D, dias L-S), asi que nada se asume por posicion fija
+    fila_header = None
+    for i, row in enumerate(ws.iter_rows(max_row=20, values_only=True), start=1):
+        if row[0] is not None and str(row[0]).strip().lower().startswith(('referencia', 'ref')):
+            fila_header = i
+            break
+    assert fila_header, 'no encontre la fila de encabezado Referencia/Ref'
+    _hdr = [str(v or '').strip().lower() for v in next(ws.iter_rows(min_row=fila_header, max_row=fila_header, values_only=True))]
+    _DIAS_NOMBRE = {'lunes': 'LUN', 'martes': 'MAR', 'miercoles': 'MIE', 'miércoles': 'MIE',
+                    'jueves': 'JUE', 'viernes': 'VIE', 'sabado': 'SAB', 'sábado': 'SAB'}
+    col_pid = next((i for i, h in enumerate(_hdr) if 'pid' in h or h.startswith('asignatura')), None)
+    cols_dias = [(i, _DIAS_NOMBRE[h]) for i, h in enumerate(_hdr) if h in _DIAS_NOMBRE]
+    col_turno = next((i for i, h in enumerate(_hdr) if h.startswith('turno')), None)
+    col_docente = next((i for i, h in enumerate(_hdr) if 'docente' in h), None)
+    col_esc = next((i for i, h in enumerate(_hdr) if h.startswith('escuela')), None)
+    col_dir = next((i for i, h in enumerate(_hdr) if h.startswith('direccion')), None)
+    col_rama = next((i for i, h in enumerate(_hdr) if h.startswith('rama')), None)
+    col_cuil = next((i for i, h in enumerate(_hdr) if h.startswith('cuil')), None)
+    assert col_esc is not None and col_dir is not None, 'encabezado sin Escuela/Direccion'
+    dias = [nom for _, nom in cols_dias]
+    assert col_pid is not None and cols_dias, 'encabezado sin PID ni dias'
+    # salvaguarda de orden (decision usuario 2026-12-15): en los origenes los dias siempre estan
+    # completos y en orden LUN..SAB; el indexing por posicion (DIAS_BASE) depende de eso. Si un
+    # origen futuro salta o reordena un dia, fallar aca es mejor que etiquetar mal las salidas.
+    canonica = [n for n in ['LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB'] if n in dias]
+    if dias != canonica:
+        sys.exit(f'los dias del origen no estan en orden canonico LUN..SAB: {dias} (aviso al usuario para extender el soporte)')
+    print(f'orden de dias del origen verificado (canonico LUN..SAB): {" > ".join(dias)}')
+    print(f'entrada cruda: datos desde la fila {fila_header + 1} (PID col {col_pid + 1}, dias: {", ".join(dias)})')
 
-    def filas(refs):
-        ss = []
-        for r in refs:
-            e, s = refs3[r]
-            for d, a, b in s:
-                ss.append((d, a, b, e))
-        ss.sort()
-        dias = {}
-        for d, a, b, e in ss:
-            dias.setdefault(d, []).append((a, b, e))
-        npd = []
-        tot = 0
-        for d in sorted(dias):
-            arr = sorted(dias[d])
-            np_ = 0
-            for i in range(len(arr) - 1):
-                np_ += arr[i + 1][0] - arr[i][1]
-            npd.append(f"{DIAS[d]} {np_}'")
-            tot += np_
-        ses = ', '.join(f"{DIAS[d]} {f(a)}-{f(b)}({e})" for d, a, b, e in ss)
-        return '+'.join(map(str, refs)), ', '.join(DIAS[d] for d in sorted(dias)), ', '.join(npd) if npd else '0', tot, ses
+    parsed = []            # filas con PID de TODAS las asignaturas (cache del lote)
+    dudosos = []           # (ref, pid, dia, celda, problema)
+    marcados_ilegibles: list[int] = []
+    for fila_i, r in enumerate(ws.iter_rows(min_row=fila_header + 1, values_only=True), start=fila_header + 1):
+        if r[col_pid] is None:
+            continue
+        m = re.match(r'\(([^)]+)\)', str(r[col_pid]))
+        pid_cod = (m.group(1) if m else str(r[col_pid])).strip().upper()
+        m_esc = re.search(r'(MS\d+|MT\d+|DM\d+)', str(r[col_esc]))  # DM = escuelas de Adultos
+        esc = m_esc.group(1) if m_esc else ''
+        ref = ref_int(r[0])
+        ses = []
+        dudoso_curso = False
+        for d, (ci, _nom) in enumerate(cols_dias):
+            c = r[ci]
+            if c is None or not str(c).strip():
+                continue
+            ilegible = False
+            if re.search(r'\d', str(c)):
+                try:
+                    for a, b in hm_celdas(c):
+                        if a >= b or a < 300 or b > 1400 or b - a > 300:
+                            dudosos.append((r[0], pid_cod, dias[d], str(c), (a, b)))
+                            ilegible = True
+                        else:
+                            ses.append((d, a, b))
+                except Exception as e:
+                    dudosos.append((r[0], pid_cod, dias[d], str(c), str(e)))
+                    ilegible = True
+            if ilegible:
+                marcados_ilegibles.append(ref)
+                dudoso_curso = True
+        # correcciones de dato confirmadas por el usuario (ver CORRECCIONES): se aplican durante el
+        # parseo para que tambien rescaten filas TOTALMENTE ilegibles (que de otro modo caerian en
+        # caen0 sin llegar nunca al mecanismo de correccion, sin aviso ni rescue)
+        if ref in CORRECCIONES:
+            ses = [(d, a, b) for d, a, b in ses if d not in CORRECCIONES[ref]]
+            for d_c, rangos in CORRECCIONES[ref].items():
+                ses += [(d_c, a, b) for a, b in rangos]
+            ses.sort()
+            if ref in marcados_ilegibles:
+                marcados_ilegibles.remove(ref)
+            print(f'correccion de dato aplicada (confirmada por el usuario 2026-12-13): ref {ref}',
+                  '->', ', '.join(f"{dias[d]} {f(a)}-{f(b)}" for d, a, b in ses))
+        causa = None
+        if not ses and not dudoso_curso:
+            causa = 'sin horario legible en toda la fila'
+        else:
+            # vacante cubierta en ROJO (marca del operador); usa la fila fisica real de esta fila de
+            # datos (antes se calculaba por posicion relativa y derivaba si el origen tiene filas sin PID)
+            c_ref = ws_font.cell(row=fila_i, column=1)
+            col = c_ref.font.color
+            es_roja = bool(col and col.type == 'rgb' and isinstance(col.rgb, str) and 'FF0000' in col.rgb.upper())
+            if es_roja:
+                causa = 'vacante cubierta (roja)'
+            else:
+                docente = str(r[col_docente] or '').strip() if col_docente is not None else ''
+                if 'cierre de curso' in docente.lower():
+                    causa = f'cierre de curso ({docente})'
+        parsed.append({
+            'pid': pid_cod, 'ref': ref, 'esc': esc, 'turno': str(r[col_turno] or '') if col_turno is not None else '',
+            'ses': ses, 'causa': causa,
+            'cuil': bool(col_cuil is not None and str(r[col_cuil] or '').strip()),
+            'docente': str(r[col_docente] or '').strip() if col_docente is not None else '',
+            'dir': str(r[col_dir] or '').strip(),
+            'rama': str(r[col_rama]).strip().lower() if col_rama is not None and r[col_rama] is not None else None,
+        })
+        parsed[-1]['ocupado'] = parsed[-1]['cuil'] or bool(parsed[-1]['docente'])   # regla general: basta UNA de las dos columnas (decision usuario 2026-12-15)
+    return {'parsed': parsed, 'dudosos': dudosos, 'marcados_ilegibles': marcados_ilegibles,
+            'anio2': anio2, 'col_rama': col_rama is not None}
 
-    R = []
-    for g in grupos:
-        fila = list(filas(g[5]))
-        fila.insert(3, f"{g[2]}+{g[3]}t" if g[3] else str(g[2]))   # Empalmes (t = con traslado corto)
-        R.append(fila)
-    ne = len(items)
 
-    L = [f'# {CODE} — {ARCHIVO} (catálogo completo, sin selección propia)\n',
-         'Reglas vigentes: franjas ocupadas **con ubicación** (`horarios_ocupados.md`); contra franja de escuela',
-         'distinta se exige sin solape **y** separación ≥ traslado mínimo (0\' mismo edificio, 10\' escuelas',
-         'cercanas, 30\' general); MS0007 solo turnos diurnos; MS0053 excluida permanentemente.',
-         'Orden: más cursos → menos días → más empalmes plenos → más empalmes con traslado → menos NP.\n']
-    if tomados_set:
-        L += [f'**Catálogo con disponibilidad aplicada**: {len(tomados_set)} curso(s) marcados como tomados en',
-              f'`salidas/control_disponibilidad_{CODE.lower()}.xlsx`: {", ".join(map(str, sorted(tomados_set)))}.',
-              'Los catálogos completos quedan sin tocar; regenerar con `python herramientas/pipeline_asignatura.py ' + CODE + '`.\n']
-    L += ['## Embudo\n```',
-          f'PASO 0  Archivo original (asignatura {CODE})   {n0} cursos / {len(esc0)} escuelas',
-          f'PASO 1  Limpieza (normalizar horarios)       {n0} cursos / {len(esc0)} escuelas   (sin pérdidas)',
-          f'PASO 2  Excluir escuelas (regla general)     {len(caen3) + ne} cursos    (−{len(caen2)} cursos)',
-          f'PASO 3  Horarios ocupados (con ubicación)     {len(caen3) + ne} cursos    (−{len(caen3)} cursos)']
-    if tomados_set:
-        L.append(f'PASO 4  Tomados (control disponibilidad)      {ne} cursos    (−{len(tomados_set)} cursos)')
-    else:
-        L.append('PASO 4  Selección del usuario                pendiente (sin selección aún)')
-    L += ['```\n',
-          '## Causa de caída por curso (PASO 0 a 3)\n',
-          '| Ref | Escuela | Causa |', '|---|---|---|']
-    for ref, esc, c in sorted(caen0 + caen2):
-        L.append(f"| {ref} | {esc} | {c} |")
-    for ref in sorted(caen3):
-        e, c = caen3[ref]
-        L.append(f"| {ref} | {e} | {c} |")
-    if tomados_set:
-        L.append(f"\nTomados (PASO 4): {', '.join(map(str, sorted(tomados_set)))}")
-    L += [f'\n## Elegibles ({ne})\n', '| Ref | Escuela | Sesiones |', '|---|---|---|']
-    for r, e, s in items:
-        L.append(f"| {r} | {e} | " + ', '.join(f"{DIAS[d]} {f(a)}-{f(b)}" for d, a, b in s) + ' |')
-    L += [f'\n## Catálogo de combinaciones ({len(grupos)} grupos: ' + ', '.join(f"{c} de {n}" for n, c in por_t) + ')\n',
-          "Empalmes: sesiones consecutivas sin tiempo muerto. Sin sufijo = empalme pleno (misma escuela o mismo edificio, incluye franja ocupada); Nt = empalmes con traslado justo (cercanas, 10 min sin tiempo muerto).\n",
-          '| Grupo | Días | NP por día | Empalmes | NP semanal | Sesiones |', '|---|---|---|---|---|---|']
-    for g in R:
-        L.append('| ' + ' | '.join(str(x) for x in g) + ' |')
-    L += ['\n> Sin selección propia del usuario aún; regenerar con selección bajo pedido.'] if not tomados_set else ['\n> Regenerado con control de disponibilidad; marcar/desmarcar en el control y volver a correr el pipeline.']
-    try:
-        with open(f'salidas/DD_{CODE}_{TAG}_combinaciones{sufijo}.md', 'w', encoding='utf-8') as fh:
-            fh.write('\n'.join(L) + '\n')
-    except OSError as e:
-        print('error escribiendo markdown:', e)
-        sys.exit(1)
+def rehabilita_via_ancla(esc, ses, datos):
+    """Orden 2 del piloto, VIA ANCLA a nivel curso (S4; reglas piloto §3): escuela con banda
+    efectiva ROJO/ROJO+ dentro de la zona de un ancla (<= 1550 m) queda rehabilitada para este
+    curso si hay enganche con una franja del ancla el mismo dia: tiempo muerto total (incluyendo
+    traslado por gap_min) < 60', O horas efectivas del dia (duracion curso + duracion franja)
+    >= 3 x tiempo muerto acumulado.
+    ROJO+ usa la misma via ancla que ROJO (S5); la via "dia rentable" NO se implementa en esta
+    etapa (es a nivel combinacion; pendiente, ver reglas piloto §3).
+    Devuelve texto de detalle ('ANCLA (DIA: ...)') si rehabilita, '' si no."""
+    if not zona_ancla_de(esc, ANCLAS, datos):
+        return ''                       # fuera de toda zona de ancla: sin via de rehabilitacion
+    ses_dia = {}
+    for d, a, b in ses:
+        ses_dia.setdefault(d, []).append((a, b))
+    for d in sorted(ses_dia):
+        for ancla in ANCLAS:
+            franjas = [(fa, fb) for fa, fb, fe in FR.get(d, []) if fe == ancla]
+            if not franjas:
+                continue
+            muertos = 0
+            viable = True
+            for a, b in ses_dia[d]:
+                mejor = None
+                for fa, fb in franjas:
+                    if a < fb and fa < b:      # solape con la franja del ancla: lo excluye P3,
+                        viable = False         # no es via de rehabilitacion
+                        break
+                    g = fa - b if b <= fa else a - fb
+                    cand = g + gap_min(esc, ancla)   # muertos incluyen el traslado minimo
+                    mejor = cand if mejor is None else min(mejor, cand)
+                if mejor is None:
+                    viable = False
+                    break
+                muertos += mejor               # muertos acumulados del dia
+            if not viable:
+                continue
+            efectivas = sum(b - a for a, b in ses_dia[d]) + sum(fb - fa for fa, fb in franjas)
+            if muertos < 60 or efectivas >= 3 * muertos:
+                return f'{ancla} ({DIAS_BASE[d]}: muertos {muertos}\', efectivas {efectivas}\')'
+    return ''
 
-    print(f'salidas {sufijo or "completo"}: {len(grupos)} grupos', por_t)
-    return grupos, R
 
-grupos_base, R_base = generar_catalogo(p3, set(), '')
-def generar_vivo():
-    """Planilla de consulta en vivo: cursos (con marca) + combinaciones con columna de estado."""
-    wbv = openpyxl.Workbook()
-    wsv = wbv.active
-    assert wsv is not None
-    wsv.title = 'Consulta'
-    _prefijo = os.path.basename(ARCHIVO)[:2]   # instancia: 2 primeros caracteres del origen (DD = destino definitivo)
-    wsv['A1'] = f'Cursos elegibles ({_prefijo}-{CODE}) escribir la marca (cualquier caracter) en la columna Tomado; abajo las combinaciones que la incluyen quedan rotuladas TOMADO'
-    wsv['A1'].font = Font(bold=True)
-    wsv.append(['Tomado', 'Ref', 'Escuela', 'Sesiones', 'Días', 'Franjas', 'Dirección'])
-    primera_curso = 3                        # fila del primer curso (despues del encabezado)
-    ultima_curso = 2 + len(p3)
-    for r, e, s in sorted(p3):
-        ses_txt = ', '.join(f"{DIAS[d]} {f(a)}-{f(b)}" for d, a, b in s)
-        dias_txt = ', '.join(DIAS[d] for d in sorted({d for d, _, _ in s}))
-        wsv.append([marcas_previas.get(r, ''), r, e, ses_txt, dias_txt, len(s), DIRS.get(r, '')])
-    wsv.append([])                           # fila en blanco separadora
-    wsv.append([f'Combinaciones ({len(R_base)} grupos) — TOMADO = incluye al menos un curso marcado arriba'])
-    wsv.append(['Estado', 'Grupo', 'Días', 'NP por día', 'Empalmes', 'NP semanal', 'Sesiones'])
-    primera_combo = ultima_curso + 4
-    for i, g in enumerate(R_base):
-        fila = primera_combo + i
-        formula = (f'=IF(SUMPRODUCT(($A${primera_curso}:$A${ultima_curso}<>"")'
-                   f'*ISNUMBER(FIND("+"&$B${primera_curso}:$B${ultima_curso}&"+","+"&B{fila}&"+")))>0,"TOMADO","")')
-        wsv.append([formula, *g])
-    for c in wsv[2]:
-        c.font = Font(bold=True, color='FFFFFF')
-        c.fill = PatternFill('solid', fgColor='1F4E78')
-        c.border = thin
-    enc_combo = wsv[primera_combo - 1]
-    for c in enc_combo:
-        if c.value is not None:
+def procesar(code, D, archivo):
+    """Procesa UNA asignatura del lote con los datos ya parseados del origen."""
+    parsed = [p for p in D['parsed'] if p['pid'] == code]
+    dudosos = [d for d in D['dudosos'] if d[1] == code]
+    marcados_ilegibles = D['marcados_ilegibles']
+    if not parsed:
+        print(f'\n== {code}: sin cursos en este origen, se omite ==')
+        return
+    anio2 = D['anio2']
+    n0 = len(parsed)
+    esc0 = {p['esc'] for p in parsed}
+    caen0 = [(p['ref'], p['esc'], p['causa']) for p in parsed if p['causa']]
+    DIRS = {p['ref']: p['dir'] for p in parsed}   # direccion de la escuela (recordatorio en la col G del vivo)
+    print(f'\n== {code} ==')
+    print(f'P0-1: {n0} cursos / {len(esc0)} escuelas; dudosos: {[(d[0], d[2], d[3], d[4]) for d in dudosos] or "ninguno"}')
+    for ref, esc, c in caen0:
+        print(f'  {ref} {esc}: {c}')
+    print('cursos con horario ilegible (EXCLUIDOS por seguridad):',
+          sorted(r for r in marcados_ilegibles if any(p['ref'] == r for p in parsed)) or 'ninguno')
+
+    rows = [(p['ref'], p['esc'], p['turno'], p['ses']) for p in parsed if not p['causa']]
+    p2 = []
+    caen2 = []
+    datos_coords = cargar_coords()   # una lectura por asignatura (bandas y zonas de ancla)
+    for ref, esc, _turno, ses in rows:
+        if ref in marcados_ilegibles:
+            caen2.append((ref, esc, 'horario ilegible (excluido por seguridad, revisar dato)'))
+            continue
+        p_row = next(p for p in parsed if p['ref'] == ref)
+        if p_row['ocupado']:
+            # regla general (decision usuario 2026-12-15): basta UNA de las dos columnas con dato;
+            # sin excepciones (se elimino el metodo conservador y con el la regla del comodin 0465:
+            # 'POSIBLE CIERRE' ahora tambien ocupa)
+            motivo = ' y '.join(x for x in ('Docente Designado', 'CUIL')
+                                                        if (x == 'CUIL' and p_row['cuil']) or (x == 'Docente Designado' and p_row['docente']))
+            caen2.append((ref, esc, f'curso ocupado ({motivo} con dato)'))
+        elif _GRUPO_DE.get(esc, esc) in _SEDE_ANCLA:
+            # ancla o hermano de edificio de un ancla (regla de sede): sin exclusion por banda
+            p2.append((ref, esc, ses))
+        elif banda_efectiva_de(esc, datos_coords) in ('ROJO', 'ROJO+'):
+            rehab = rehabilita_via_ancla(esc, ses, datos_coords)
+            if rehab:
+                p2.append((ref, esc, ses))
+                print(f'  {ref}@{esc} rehabilitada via ancla {rehab}')   # S6: nunca silencioso
+            else:
+                caen2.append((ref, esc, 'escuela banda efectiva ROJO/ROJO+ sin rehabilitacion via ancla (piloto)'))
+        else:
+            p2.append((ref, esc, ses))
+    print(f'P2: quedan {len(p2)} (caen {len(caen2)})')
+
+    p3 = []
+    caen3 = {}
+    for ref, esc, ses in p2:
+        causa = None
+        for d, a, b in ses:
+            for fa, fb, fe in FR.get(d, []):
+                if a < fb and fa < b:
+                    causa = f"{DIAS_BASE[d]} {f(a)}-{f(b)} solapa franja {f(fa)}-{f(fb)}@{fe}"
+                elif fe != esc and not (b + gap_min(esc, fe) <= fa or fb + gap_min(esc, fe) <= a):
+                    gap = fa - b if b <= fa else a - fb
+                    causa = (f"{DIAS_BASE[d]} {f(a)}-{f(b)} deja solo {gap}' a franja "
+                             f"{f(fa)}-{f(fb)}@{fe} (necesita {gap_min(esc, fe)}')")
+        if causa:
+            caen3[ref] = (esc, causa)
+        else:
+            p3.append((ref, esc, ses))
+    print(f'P3: quedan {len(p3)}: {sorted(r for r, _, _ in p3)}')
+    if SIM_CURSOS:   # simulacion: exclusion de cursos solo para esta corrida, salida con sufijo _sim
+        caidos_sim = sorted(r for r, _, _ in p3 if r in SIM_CURSOS)
+        p3 = [x for x in p3 if x[0] not in SIM_CURSOS]
+        print(f'SIMULACION (solo esta corrida): quito {caidos_sim} -> elegibles {len(p3)}; la salida lleva sufijo _sim')
+    refs3 = {r: (e, s) for r, e, s in p3}
+
+    # tag: el base del origen; con columna Rama y una unica rama en los cursos de esta asignatura,
+    # el nombre lleva la rama real (ej. adultos) en vez de la del archivo (consolidado)
+    ramas = {p['rama'] for p in parsed if p['rama']}
+    tag = next(iter(ramas)) if D['col_rama'] and len(ramas) == 1 else TAG_BASE
+    VIVO = f'salidas/{anio2}DD_{code}_{tag}_comb_vivo{SUFIJO_SIM}.xlsx'
+
+    # marcas de la corrida anterior: la planilla se reescribe pero las marcas se conservan; esas
+    # mismas marcas alimentan los _disponible
+    marcas_previas = {}
+    if os.path.exists(VIVO):
+        wbv0 = openpyxl.load_workbook(VIVO)
+        wsv0 = wbv0.active
+        assert wsv0 is not None
+        for row in wsv0.iter_rows(min_row=3, values_only=True):
+            if len(row) < 4 or not isinstance(row[1], (int, float)):
+                continue  # fin del bloque de cursos (filas de combinaciones: col A formula, col B grupo texto)
+            marca = str(row[0] or '').strip()
+            if marca:
+                marcas_previas[int(row[1])] = marca
+
+    tomados = {r for r in marcas_previas if r in refs3 and str(marcas_previas[r]).strip()}
+    for ref, marca in sorted(marcas_previas.items()):
+        if ref not in refs3:
+            print(f'aviso: la marca de {ref} ({marca!r}) se pierde porque el curso ya no es elegible')
+    print(f"consulta en vivo: {VIVO} ({len(p3)} elegibles, {len(tomados)} marcados como tomados)")
+
+    def generar_catalogo(items, tomados_set, sufijo):
+        """Genera las filas de combinaciones para un universo dado; sufijo='' para el completo
+        (el markdown ya no se genera: decision usuario 2026-12-15, el _vivo.xlsx contiene todo)."""
+        grupos = []
+        for n in range(1, len(items) + 1):
+            for comb in itertools.combinations(items, n):
+                if all(compat(a, b) for a, b in itertools.combinations(comb, 2)):
+                    dd, nn = np_dias(comb)
+                    ee, et = n_empalmes(comb)
+                    grupos.append((n, dd, ee, et, nn, tuple(sorted(x[0] for x in comb))))
+        # orden: mas cursos -> menos dias -> mas empalmes plenos -> mas empalmes con traslado -> menos NP
+        grupos.sort(key=lambda g: (-g[0], g[1], -g[2], -g[3], g[4], g[5]))
+        por_t = [(n, sum(1 for g in grupos if g[0] == n)) for n in range(1, max(g[0] for g in grupos) + 1)] if grupos else []
+
+        def filas(refs):
+            ss = []
+            for r in refs:
+                e, s = refs3[r]
+                for d, a, b in s:
+                    ss.append((d, a, b, e))
+            ss.sort()
+            dias = {}
+            for d, a, b, e in ss:
+                dias.setdefault(d, []).append((a, b, e))
+            npd = []
+            tot = 0
+            for d in sorted(dias):
+                arr = sorted(dias[d])
+                np_ = 0
+                for i in range(len(arr) - 1):
+                    np_ += arr[i + 1][0] - arr[i][1]
+                npd.append(f"{DIAS_BASE[d]} {np_}'")
+                tot += np_
+            ses = ', '.join(f"{DIAS_BASE[d]} {f(a)}-{f(b)}({e})" for d, a, b, e in ss)
+            return '+'.join(map(str, refs)), ', '.join(DIAS_BASE[d] for d in sorted(dias)), ', '.join(npd) if npd else '0', tot, ses
+
+        R = []
+        for g in grupos:
+            fila = list(filas(g[5]))
+            fila.insert(3, f"{g[2]}+{g[3]}t" if g[3] else str(g[2]))   # Empalmes (t = con traslado corto)
+            R.append(fila)
+        print(f'salidas {sufijo or "completo"}: {len(grupos)} grupos', por_t)
+        return grupos, R
+
+    grupos_base, R_base = generar_catalogo(p3, set(), '')
+
+    def generar_vivo():
+        """Planilla de consulta en vivo: cursos (con marca) + combinaciones con columna de estado."""
+        wbv = openpyxl.Workbook()
+        wsv = wbv.active
+        assert wsv is not None
+        wsv.title = 'Consulta'
+        _prefijo = os.path.basename(archivo)[:2]   # instancia: 2 primeros caracteres del origen (DD = destino definitivo)
+        # leyenda (decision usuario 2026-12-15): (DD-NTI) elegibles, escuelas antes/tras exclusiones,
+        # cursos P0 - combinaciones totales (desglose de mayor a menor, sin las de a 1: no se listan)
+        tams = [fila[0].count('+') + 1 for fila in R_base]     # tamaño de grupo = refs unidos por '+'
+        vivos = [fila for fila in R_base if fila[0].count('+') >= 1]   # combinaciones de a 1 fuera
+        por_t = [(n, tams.count(n)) for n in sorted(set(tams), reverse=True)]
+        resumen_t = ', '.join(f'de {n}: {c}' for n, c in por_t if n > 1) or 'todas de a 1, no se listan'
+        esc_p2 = len({e for _, e, _ in p2})   # escuelas que sobreviven al paso de exclusiones
+        wsv['A1'] = f'({_prefijo}-{code}) {len(p3)} elegibles, {len(esc0)}/{esc_p2} escuelas, {n0} cursos - {len(R_base)} combinaciones ({resumen_t})'
+        wsv['A1'].font = Font(bold=True)
+        wsv['A2'] = 'Escribir la marca (cualquier caracter) en la columna Tomado; abajo las combinaciones que la incluyen quedan rotuladas TOMADO'
+        wsv.append(['Tomado', 'Ref', 'Escuela', 'Sesiones', 'Días', 'Franjas', 'Dirección', 'Traslado', 'Banda'])
+        primera_curso = 4                        # fila del primer curso (despues del resumen, la instruccion y el encabezado)
+        ultima_curso = 3 + len(p3)
+        sin_traslado = sorted({e for _, e, _ in p3 if not traslado_txt(e)})
+        if sin_traslado:
+            print(f'ATENCION: escuelas de elegibles sin coordenadas (traslado vacio, aportar a mano): {", ".join(sin_traslado)}')
+        for r, e, s in sorted(p3):
+            ses_txt = ', '.join(f"{DIAS_BASE[d]} {f(a)}-{f(b)}" for d, a, b in s)
+            dias_txt = ', '.join(DIAS_BASE[d] for d in sorted({d for d, _, _ in s}))
+            banda = banda_efectiva_de(e) or 'SIN DATO'
+            wsv.append([marcas_previas.get(r, ''), r, e, ses_txt, dias_txt, len(s), DIRS.get(r, ''), traslado_txt(e), banda])
+        wsv.append([])                           # fila en blanco separadora
+        wsv.append([f'Combinaciones ({len(vivos)} grupos) — TOMADO = incluye al menos un curso marcado arriba'])
+        wsv.append(['Estado', 'Grupo', 'Días', 'NP por día', 'Empalmes', 'NP semanal', 'Sesiones'])
+        primera_combo = ultima_curso + 4
+        for i, g in enumerate(vivos):
+            fila = primera_combo + i
+            formula = (f'=IF(SUMPRODUCT(($A${primera_curso}:$A${ultima_curso}<>"")'
+                       f'*ISNUMBER(FIND("+"&$B${primera_curso}:$B${ultima_curso}&"+","+"&B{fila}&"+")))>0,"TOMADO","")')
+            wsv.append([formula, *g])
+        for c in wsv[3]:
             c.font = Font(bold=True, color='FFFFFF')
             c.fill = PatternFill('solid', fgColor='1F4E78')
             c.border = thin
-    for row in wsv.iter_rows(min_row=primera_combo):
-        row[0].font = Font(bold=True)        # columna de estado, bien visible
-        for c in row:
-            c.border = thin
-    for col, w in zip('ABCDEFG', [10, 22, 17, 34, 10, 12, 80], strict=True):   # B y C a 2/3 para pantalla de telefono
-        wsv.column_dimensions[col].width = w
-    for row in wsv.iter_rows(min_row=3, max_row=ultima_curso):
-        row[0].fill = PatternFill('solid', fgColor='FFF2CC')
-        row[1].alignment = Alignment(horizontal='left')   # ref visible sin scroll en pantallas angostas
-    wbv.save(VIVO)
-    print(f'consulta en vivo generada: {VIVO} ({len(R_base)} grupos, formula de estado en columna A)')
+        enc_combo = wsv[primera_combo - 1]
+        for c in enc_combo:
+            if c.value is not None:
+                c.font = Font(bold=True, color='FFFFFF')
+                c.fill = PatternFill('solid', fgColor='1F4E78')
+                c.border = thin
+        for row in wsv.iter_rows(min_row=primera_combo):
+            row[0].font = Font(bold=True)        # columna de estado, bien visible
+            for c in row:
+                c.border = thin
+        for col, w in zip('ABCDEFGHI', [10, 22, 17, 34, 10, 12, 80, 13, 10], strict=True):   # B y C a 2/3 para pantalla de telefono
+            wsv.column_dimensions[col].width = w
+        for row in wsv.iter_rows(min_row=primera_curso, max_row=ultima_curso):
+            row[0].fill = PatternFill('solid', fgColor='FFF2CC')
+            row[1].alignment = Alignment(horizontal='left')   # ref visible sin scroll en pantallas angostas
+        wbv.save(VIVO)
+        print(f'consulta en vivo generada: {VIVO} ({len(R_base)} grupos, formula de estado en columna A)')
 
-generar_vivo()
-if tomados:
-    restantes = [x for x in p3 if x[0] not in tomados]
-    generar_catalogo(restantes, tomados, '_disponible')
-print('salidas ok')
+    generar_vivo()
+    if tomados:
+        restantes = [x for x in p3 if x[0] not in tomados]
+        generar_catalogo(restantes, tomados, '_disponible')
+    # respaldo local (decision usuario 2026-12-15): en cada ejecucion queda en entradas/ una copia
+    # COMPLETA del origen usado (todas las columnas y formatos: copia a nivel de archivo), como
+    # respaldo de la ultima ejecucion por origen; la version web es la fuente de verdad
+    try:
+        respaldo = f'entradas/respaldo-{tag}.xlsx'
+        shutil.copyfile(archivo, respaldo)
+        print(f'respaldo local: {respaldo} (copia completa de la ultima ejecucion)')
+    except OSError as e:
+        print(f'respaldo local no generado ({e})')
+
+
+if __name__ == '__main__':
+    asegurar_origen_fresco(ARCHIVO)
+    D = cargar_origen(ARCHIVO)
+    if CODES_ARG == 'ALL':
+        codes = sorted({p['pid'] for p in D['parsed']})
+        print(f'lote ALL: {len(codes)} asignaturas presentes en el origen: {", ".join(codes)}')
+    else:
+        codes = [c.strip() for c in CODES_ARG.split(',') if c.strip()]
+    for code in codes:
+        procesar(code, D, ARCHIVO)
+    print('salidas ok')
