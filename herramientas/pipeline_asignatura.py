@@ -13,13 +13,13 @@ fuerza la re-descarga. La web es la fuente de verdad; el local fresco es la via 
 import os
 import re
 import shutil
-import subprocess
 import sys
 import time
 
 import openpyxl
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
+from actualizar_origenes_web import principal as actualizar_web   # import seguro (ronda 4 E3)
 from causas import CAUSA_BANDA, CAUSA_ILEGIBLE, CAUSA_OCUPADO
 from coords import banda_efectiva as banda_efectiva_de
 from coords import cargar as cargar_coords
@@ -105,9 +105,9 @@ def asegurar_origen_fresco(archivo):
         return edad_h
     nivel = m.group(1)
     print(f'origen local con {edad_h:.1f} hs (>{MAX_HORAS:g} hs o FORZAR_WEB): actualizo desde la web ({nivel})')
-    r = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__) or '.', 'actualizar_origenes_web.py'), nivel])
-    if r.returncode != 0:
-        print(f'aviso: la actualizacion web fallo (exit {r.returncode}); se procesa con el local existente')
+    r = actualizar_web([nivel])   # import directo (ronda 4 E3): sin proceso nuevo ni re-import de openpyxl
+    if r != 0:
+        print(f'aviso: la actualizacion web fallo (exit {r}); se procesa con el local existente')
     return (time.time() - os.path.getmtime(archivo)) / 3600
 
 
@@ -159,10 +159,13 @@ def _avisar_agenda_y_consolidado():
         if os.environ.get('AGENDA_AUTO') == '0':   # tests: sin efectos sobre archivos de produccion
             print('aviso: horarios_ocupados.xlsx desactualizado (AGENDA_AUTO=0, no se regenera)')
         else:
-            # decision usuario 2026-12-19: regeneracion automatica (antes solo avisaba)
+            # decision usuario 2026-12-19: regeneracion automatica (antes solo avisaba); por
+            # import (ronda 4 E3): sin proceso nuevo ni re-import de openpyxl. Import diferido:
+            # la carga de generar_agenda solo ocurre si hay que regenerar.
             print('horarios_ocupados.md es mas nuevo que la agenda: regenero horarios_ocupados.xlsx...')
-            r = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__) or '.', 'generar_agenda.py')])
-            if r.returncode != 0:
+            from generar_agenda import main as generar_agenda_main
+            r = generar_agenda_main([])
+            if r != 0:
                 print(f'aviso: la agenda no se pudo regenerar (¿Excel abierto con el archivo? exit {r.returncode}); '
                       'correla a mano con: python herramientas/generar_agenda.py')
     if os.path.exists(CONSOLIDADO) and _ORIGENES_WEB:

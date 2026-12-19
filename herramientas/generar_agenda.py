@@ -34,8 +34,12 @@ FIN = 23 * 60
 DIAS = DIAS_COD   # unica tabla de dias del proyecto (horarios.py)
 
 
-def main():
-    paso = int(sys.argv[1]) if len(sys.argv) > 1 else 30
+def main(argv=None):
+    """argv: secuencia de argumentos CLI (default None = sin argumentos, paso 30).
+    Ronda 4 E3: acepta argv para que el pipeline la importe en vez de lanzar un subprocess
+    (antes leia sys.argv adentro y el import con otro argv no era posible)."""
+    argv = list(argv) if argv is not None else []
+    paso = int(argv[0]) if argv else 30
     salida = os.path.join(RAIZ, 'horarios_ocupados.xlsx' if paso == 30 else f'horarios_ocupados_{paso}min.xlsx')
     fr, n, ruta = leer_franjas_ocupadas()
     wb = openpyxl.Workbook()
@@ -195,7 +199,8 @@ def main():
     total = sum(b - a for franjas in fr.values() for a, b, _e in franjas)
     print(f'  ocupacion total: {total} minutos/semana')
     print(f'  hoja Distancias: {len(dias_por_esc)} escuelas ocupadas' + (f'; SIN coords: {", ".join(sin_coords)}' if sin_coords else ''))
+    return 0
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
