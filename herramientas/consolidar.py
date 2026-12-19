@@ -8,10 +8,11 @@ Uso: python -X utf8 herramientas/consolidar.py   (lee los origenes de entradas/)
 import os
 import re
 import sys
+import unicodedata
 
 import openpyxl
 from correcciones import CORRECCIONES
-from horarios import f, normalizar_dia
+from horarios import es_color_rojo, f, normalizar_dia
 from openpyxl import utils as oxl_utils
 from openpyxl.styles import Alignment, Font, PatternFill
 
@@ -26,7 +27,47 @@ ORIGENES = [
     ('entradas/DD-Tecnica-Google-2026.xlsx', 'Tecnica'),
 ]
 SALIDA = os.path.join('entradas', 'DD-consolidado-2026.xlsx')   # entrada comun/cache de ejecuciones
-DIAS = ['Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes']
+DIAS = ['Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes']          # nombres con 5 dias (L-V)
+DIAS_SAB = ['Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes', 'Sabado']   # con Sabado (L-S)
+_DIAS_CANON = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado']   # orden canonico
+
+
+def _norm_encabezado(s):
+    """Encabezado de celda a clave comparable: lower + sin acentos."""
+    s = str(s or '').strip().lower()
+    return ''.join(c for c in unicodedata.normalize('NFD', s) if unicodedata.category(c) != 'Mn')
+
+
+def _ref_int(v):
+    """Referencia como int, tolerante a la export de Google (ref como float '9026.0').
+    El viejo isdigit() descartaba esas filas en silencio."""
+    try:
+        return int(float(str(v).strip()))
+    except ValueError:
+        return None
+
+
+def _mapear_columnas(fila_hdr, archivo):
+    """Deriva del encabezado la posicion de las columnas de dias y de las que les siguen
+    (Observaciones, Tipo de Vacante, CUPOF, Docente, CUIL). Con 5 dias reproduce exactamente
+    las posiciones fijas viejas; si el operador agrega Sabado, todo el bloque posterior se
+    corre una columna en vez de quedar desalineado. Salvaguarda: dias completos y en orden
+    canonico LUN..SAB (mismo criterio que el pipeline)."""
+    cols_dias = [j for j, v in enumerate(fila_hdr) if _norm_encabezado(v) in _DIAS_CANON]
+    if not cols_dias:
+        sys.exit(f'{archivo}: encabezado sin columnas de dias (Lunes..Viernes)')
+    orden = [_DIAS_CANON.index(_norm_encabezado(fila_hdr[j])) for j in cols_dias]
+    if orden != list(range(len(cols_dias))):
+        sys.exit(f'{archivo}: dias del origen no estan en orden canonico LUN..SAB '
+                 f'(columnas {cols_dias}); avisar al usuario para extender el soporte')
+    d0, n = cols_dias[0], len(cols_dias)
+    return {
+        'dias': cols_dias,
+        'nombres': (DIAS if n == 5 else DIAS_SAB if n == 6 else None) or
+                   [DIAS[i] if i < 5 else 'Sabado' for i in range(n)],
+        'obs': d0 + n, 'tipo_vacante': d0 + n + 1, 'cupof': d0 + n + 2,
+        'docente': d0 + n + 3, 'cuil': d0 + n + 4,
+    }
 
 
 def cargar(archivo, rama):
@@ -47,11 +88,14 @@ def cargar(archivo, rama):
 
     filas = []
     vistos = set()
+    fila_hdr_vals = next(ws.iter_rows(min_row=fila_header, max_row=fila_header, values_only=True))
+    cols = _mapear_columnas(fila_hdr_vals, archivo)
+    dias_nombres = cols['nombres']
     for fila_i, r in enumerate(ws.iter_rows(min_row=fila_header + 1, values_only=True),
                               start=fila_header + 1):
-        if r[0] is None or not str(r[0]).strip().isdigit():
-            continue
-        ref = int(str(r[0]))
+        ref = _ref_int(r[0]) if r[0] is not None else None
+        if ref is None:
+            continue   # fila sin referencia real (totales, notas, filas de separacion)
         if ref in vistos:
             sys.exit(f'{archivo}: referencia repetida dentro de la rama {rama}: {ref}')
         vistos.add(ref)
@@ -59,15 +103,14 @@ def cargar(archivo, rama):
         m_pid = re.match(r'\(([^)]+)\)', str(r[5] or ''))
         pid = m_pid.group(1).strip() if m_pid else ''
 
-        docente = str(r[19] or '').strip()
-        cuil = str(r[20] or '').strip()   # col 21 del crudo: CUIL del ocupante si ya se cargo
+        docente = str(r[cols['docente']] or '').strip()
+        cuil = str(r[cols['cuil']] or '').strip()   # CUIL del ocupante si ya se cargo
         # estado: cubierta (roja) > cierre de curso > ocupada > horario
         # REGLA GENERAL (reglas.md, decision usuario 2026-12-15): basta UNA de las dos
         # columnas (CUIL o Docente Designado) con dato para que el curso este OCUPADO;
         # incluye marcas informativas como 'POSIBLE CIERRE' / 'NO CORRESPONDE'.
         col = ws_font.cell(row=fila_i, column=1).font.color
-        es_roja = bool(col and col.type == 'rgb' and isinstance(col.rgb, str)
-                       and 'FF0000' in col.rgb.upper())
+        es_roja = es_color_rojo(col.rgb if col and col.type == 'rgb' else None)
         if es_roja:
             estado = 'Cubierta (roja)'
         elif 'cierre de curso' in docente.lower():
@@ -79,11 +122,11 @@ def cargar(archivo, rama):
 
         dias = []
         ilegible = False
-        for d in range(5):
-            nd = normalizar_dia(r[11 + d])
+        for j in cols['dias']:
+            nd = normalizar_dia(r[j])
             if nd is None:
                 ilegible = True
-                dias.append(str(r[11 + d]).strip())
+                dias.append(str(r[j]).strip())
             else:
                 dias.append(nd)
         if ilegible and ref in CORRECCIONES:
@@ -109,26 +152,35 @@ def cargar(archivo, rama):
             'Anio': r[8],
             'Division': r[9],
             'Turno': str(r[10] or '').strip(),
-            **dict(zip(DIAS, dias, strict=True)),
-            'Observaciones': str(r[16] or '').strip(),
-            'Tipo de Vacante': str(r[17] or '').strip(),
-            'CUPOF': r[18],
+            **dict(zip(dias_nombres, dias, strict=True)),
+            'Observaciones': str(r[cols['obs']] or '').strip(),
+            'Tipo de Vacante': str(r[cols['tipo_vacante']] or '').strip(),
+            'CUPOF': r[cols['cupof']],
             'Docente Designado': docente,
             'Estado': estado,
         })
-    return filas
+    return filas, dias_nombres
 
 
 def main():
     todas = []
+    dias_out = None
     for archivo, rama in ORIGENES:
-        filas = cargar(archivo, rama)
+        filas, dias_nombres = cargar(archivo, rama)
+        if dias_out is None:
+            dias_out = dias_nombres
+        elif dias_nombres != dias_out:
+            sys.exit(f'{archivo}: dias del origen ({dias_nombres}) difieren de la primera rama ({dias_out}); '
+                     f'el consolidado requiere los mismos dias en todas las ramas')
         est = {}
         for x in filas:
             est[x['Estado']] = est.get(x['Estado'], 0) + 1
         print(f'{archivo} ({rama}): {len(filas)} vacantes - ' +
               ', '.join(f'{k}: {v}' for k, v in sorted(est.items())))
         todas += filas
+    if not todas:
+        sys.exit('ningun origen produjo filas: revisar las planillas de entradas/')
+    assert dias_out is not None   # garantizado: ORIGENES no vacio y todas no vacio
 
     # ids unicos entre ramas y orden por Referencia creciente
     ids = [x['Referencia'] for x in todas]
@@ -147,7 +199,7 @@ def main():
 
     columnas = ['Referencia', 'Rama', 'Escuela', 'Direccion', 'Localidad',
                 'Asignatura (PID)', 'Tipo', 'Cantidad', 'Anio', 'Division', 'Turno',
-                *DIAS, 'Observaciones', 'Tipo de Vacante', 'CUPOF',
+                *dias_out, 'Observaciones', 'Tipo de Vacante', 'CUPOF',
                 'Docente Designado', 'Estado']
 
     wb = openpyxl.Workbook()
@@ -174,7 +226,7 @@ def main():
     for i, c in enumerate(columnas, start=1):
         ancho = max([len(c)] + [len(str(x[c])) for x in todas if x[c] is not None][:200])
         ws.column_dimensions[oxl_utils.get_column_letter(i)].width = min(ancho + 2, 42)
-        if c in DIAS:
+        if c in dias_out:
             ws.column_dimensions[oxl_utils.get_column_letter(i)].width = 26
         ws.cell(row=1, column=i).alignment = Alignment(wrap_text=True)
 
