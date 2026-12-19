@@ -15,12 +15,8 @@ import tempfile
 from contextlib import redirect_stdout
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-
-OCUP = 'curso ocupado ('
-# vocabulario vigente de causas P2 del pipeline (pipeline_asignatura.py caen2):
-CAUSAS_P2 = {OCUP,
-             'horario ilegible (excluido por seguridad, revisar dato)',
-             'escuela banda efectiva ROJO/ROJO+ sin rehabilitacion via ancla (piloto)'}
+from causas import CAUSA_OCUPADO as OCUP
+from causas import CAUSAS_P2
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # raiz del proyecto
 TMP = tempfile.mkdtemp(prefix='prueba_ocupacion_')
