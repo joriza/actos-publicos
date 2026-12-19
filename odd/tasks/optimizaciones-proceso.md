@@ -4,7 +4,8 @@ Trabajo por etapas en rama `optimizaciones-proceso`, con confirmación del usuar
 
 ## Ronda 4 (auditoría 2026-12-19 post-ronda-3, 13 hallazgos)
 
-- Etapa 1 — Fuente única de solape/hueco/traslado (hallazgos 1+12): `horarios.solapan()` y `horarios.hueco()` únicas (antes repetidas en `compat`, P3, `rehabilita_via_ancla` y `n_empalmes` del pipeline); `MISMO_EDIFICIO`/`CERCANIAS`/`gap_min()` migran a `coords.py` (datos de geografía, accesibles via `gap_min()`/`grupo_de()`). [LISTA: diferencial 0 celdas en vivo NTI (621 comparadas), logs de corrida idénticos, prueba_regla_ocupacion verde, gaps verificados 0/10/30]
+- Etapa 1 — Fuente única de solape/hueco/traslado (hallazgos 1+12): `horarios.solapan()` y `horarios.hueco()` únicas (antes repetidas en `compat`, P3, `rehabilita_via_ancla` y `n_empalmes` del pipeline); `MISMO_EDIFICIO`/`CERCANIAS`/`gap_min()` migran a `coords.py` (datos de geografía, accesibles via `gap_min()`/`grupo_de()`). Commit `45d98af`. [LISTA: diferencial 0 celdas en vivo NTI (621 comparadas), logs de corrida idénticos, prueba_regla_ocupacion verde, gaps verificados 0/10/30]
+- Etapa 2 — Regex de PID única (hallazgo 2): `origen.pid_de_celda()` única (regex `\(([^)]+)\)` anclada al inicio); la política de fallback la elige explícitamente cada consumidor (`fallback_crudo=True` en pipeline con `.upper()` propio, `''` en consolidar), eliminando la divergencia silenciosa. [LISTA: diferencial 0 celdas en consolidado (48.384) y en vivo NTI (621, contra HEAD pre-etapa), logs idénticos en ambas corridas, prueba_regla_ocupacion verde; `re` deja de importarse en consolidar] [LISTA: diferencial 0 celdas en vivo NTI (621 comparadas), logs de corrida idénticos, prueba_regla_ocupacion verde, gaps verificados 0/10/30]
 
 ## Specs
 

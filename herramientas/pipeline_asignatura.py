@@ -48,6 +48,7 @@ from origen import (
     es_cierre_de_curso,
     esta_ocupado,
     origenes_vigentes,
+    pid_de_celda,
     ref_int,
 )
 
@@ -285,8 +286,7 @@ def cargar_origen(archivo):
     for fila_i, r in enumerate(ws.iter_rows(min_row=fila_header + 1, values_only=True), start=fila_header + 1):
         if r[col_pid] is None:
             continue
-        m = re.match(r'\(([^)]+)\)', str(r[col_pid]))
-        pid_cod = (m.group(1) if m else str(r[col_pid])).strip().upper()
+        pid_cod = pid_de_celda(r[col_pid], fallback_crudo=True).upper()   # fuente unica origen.py (ronda 4 E2)
         m_esc = RE_ESCUELA.search(str(r[col_esc]))  # DM = escuelas de Adultos (fuente unica en origen.py)
         esc = m_esc.group(1) if m_esc else ''
         ref = ref_int(r[0])

@@ -84,11 +84,31 @@ def es_celda_roja(celda):
 # DM = escuelas de Adultos. Fuente unica (H11 ronda 3): antes vivia en pipeline y coords.
 RE_ESCUELA = re.compile(r'(MS\d+|MT\d+|DM\d+)')
 
+# PID de la celda 'Asignatura (PID)': texto entre parentesis INICIAL (anclado; el formato de
+# la planilla es '(NTI) Nombre...'). Fuente unica ronda 4 E2 (antes duplicada en pipeline y
+# consolidar con fallbacks divergentes ante celda sin parentesis).
+RE_PID = re.compile(r'\(([^)]+)\)')
+
 
 def codigo_escuela(s):
     """Codigo de escuela (MS/MT/DM + numero) dentro de texto libre; '' si no aparece."""
     m = RE_ESCUELA.search(str(s or ''))
     return m.group(1) if m else ''
+
+
+def pid_de_celda(valor, fallback_crudo=False):
+    """Codigo de asignatura (PID) de la celda 'Asignatura (PID)': el texto entre parentesis
+    inicial (re.match anclado, igual que las implementaciones que reemplaza). Fuente unica
+    (ronda 4 E2): antes la regex vivia duplicada en pipeline y consolidar con fallbacks
+    divergentes silenciosos (texto crudo + upper vs '') ante una celda sin parentesis.
+    Sin parentesis, la politica la elige cada consumidor explicitamente:
+    fallback_crudo=True devuelve el texto crudo limpio (pipeline: el PID es lo que queda);
+    False devuelve '' (consolidado: columna informativa). El upper lo aplica el pipeline
+    (politica propia); aqui no se cambia caso."""
+    m = RE_PID.match(str(valor or ''))
+    if m:
+        return m.group(1).strip()
+    return str(valor or '').strip() if fallback_crudo else ''
 
 
 def ref_int(x):

@@ -6,7 +6,6 @@ Orden por Referencia creciente; los ids de cada rama no se repiten.
 Uso: python -X utf8 herramientas/consolidar.py   (lee los origenes de entradas/)
 """
 import os
-import re
 import sys
 from collections import Counter
 
@@ -26,6 +25,7 @@ from origen import (
     es_cierre_de_curso,
     esta_ocupado,
     origenes_vigentes,
+    pid_de_celda,
     ref_int,
 )
 
@@ -100,8 +100,7 @@ def cargar(archivo, rama):
             sys.exit(f'{archivo}: referencia repetida dentro de la rama {rama}: {ref}')
         vistos.add(ref)
 
-        m_pid = re.match(r'\(([^)]+)\)', str(r[cols['pid']] or ''))
-        pid = m_pid.group(1).strip() if m_pid else ''
+        pid = pid_de_celda(r[cols['pid']])   # fuente unica origen.py (ronda 4 E2); sin parentesis -> ''
 
         docente = str(r[cols['docente']] or '').strip()
         cuil = str(r[cols['cuil']] or '').strip()   # CUIL del ocupante si ya se cargo
