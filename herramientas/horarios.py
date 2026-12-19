@@ -11,6 +11,22 @@ from pathlib import Path
 DIAS_FR = {'LUN': 0, 'MAR': 1, 'MIE': 2, 'JUE': 3, 'VIE': 4, 'SAB': 5}
 
 
+def es_color_rojo(rgb):
+    """True si un color ARGB/RGB de openpyxl es un tono de rojo (FF0000, C00000, 9C0006, ...).
+    Toma los ultimos 6 hex (sin canal alpha) y exige R alto con G y B bajos: cubre los rojos
+    de tema de Excel que el viejo substring 'FF0000' no detectaba. Compartido por el pipeline
+    y el consolidado (DRY)."""
+    if not isinstance(rgb, str):
+        return False
+    s = rgb.upper().strip()
+    if not re.fullmatch(r'[0-9A-F]{8}|[0-9A-F]{6}', s):
+        return False
+    if len(s) == 8:
+        s = s[2:]   # ARGB: alpha primero
+    r, g, b = int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16)
+    return r >= 0x80 and g <= 0x33 and b <= 0x33
+
+
 def leer_franjas_ocupadas(ruta=None):
     """Lee la tabla de horarios_ocupados.md (| Dia | Horario | Escuela |).
     FUENTE UNICA de las franjas ocupadas (decision usuario 2026-12-15).
@@ -18,6 +34,7 @@ def leer_franjas_ocupadas(ruta=None):
     ruta = ruta or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'horarios_ocupados.md')
     fr = {}
     n = 0
+    descartadas = []
     try:
         texto = Path(ruta).read_text(encoding='utf-8')
     except FileNotFoundError as e:
@@ -25,11 +42,23 @@ def leer_franjas_ocupadas(ruta=None):
     for linea in texto.splitlines():
         m = re.match(r'^\|\s*(LUN|MAR|MIE|JUE|VIE|SAB)\s*\|\s*(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})\s*\|\s*([A-Z]{2}\d{4})\s*\|', linea)
         if not m:
+            # una fila de la tabla con pinta de dato que no matchea el formato estricto no se
+            # descarta en silencio: se avisa (el franja faltante cambiaria el analisis)
+            if linea.strip().startswith('|'):
+                celdas = [c.strip() for c in linea.strip().strip('|').split('|')]
+                tok = celdas[0].split()[0].upper().rstrip(':') if celdas and celdas[0].split() else ''
+                if tok in DIAS_FR and not all(set(c) <= set('-: ') for c in celdas if c):
+                    descartadas.append(linea.strip())
             continue
         d = DIAS_FR[m.group(1)]
         h1, m1, h2, m2 = map(int, m.groups()[1:5])
         fr.setdefault(d, []).append((h1 * 60 + m1, h2 * 60 + m2, m.group(6)))
         n += 1
+    if descartadas:
+        print(f'aviso: {len(descartadas)} fila(s) de horarios_ocupados.md NO se pudieron parsear '
+              f'y quedaron DESCARTADAS (revisar su formato, un franja faltante cambia el analisis):')
+        for linea in descartadas:
+            print(f'  {linea}')
     if n == 0:
         raise ValueError(f'horarios_ocupados.md sin filas parseables: {ruta}')
     return fr, n, ruta
