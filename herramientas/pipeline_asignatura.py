@@ -11,7 +11,6 @@ automaticamente (herramientas/actualizar_origenes_web.py) antes de procesar; FOR
 fuerza la re-descarga. La web es la fuente de verdad; el local fresco es la via rapida.
 """
 import glob
-import itertools
 import os
 import re
 import shutil
@@ -510,14 +509,30 @@ def procesar(code, D, archivo):
 
     def generar_catalogo(items, sufijo):
         """Genera las filas de combinaciones para un universo dado; sufijo='' para el completo
-        (el markdown ya no se genera: decision usuario 2026-12-15, el _vivo.xlsx contiene todo)."""
+        (el markdown ya no se genera: decision usuario 2026-12-15, el _vivo.xlsx contiene todo).
+        Backtracking con poda (decision usuario 2026-12-19): extiende solo subconjuntos ya
+        compatibles y memoiza compat par a par. Genera EXACTAMENTE los mismos grupos que la
+        enumeracion 2^n de antes (los mismos passan el mismo filtro), pero corta ramas
+        incompatibles temprano: blindaje para universos grandes (>= ~20 elegibles)."""
+        memo = {}
+        def compat_memo(x, y):
+            clave = (x[0], y[0]) if x[0] < y[0] else (y[0], x[0])
+            r = memo.get(clave)
+            if r is None:
+                r = compat(x, y)
+                memo[clave] = r
+            return r
+        orden = sorted(items, key=lambda x: x[0])   # determinista como la enumeracion vieja
         grupos = []
-        for n in range(1, len(items) + 1):
-            for comb in itertools.combinations(items, n):
-                if all(compat(a, b) for a, b in itertools.combinations(comb, 2)):
-                    dd, nn = np_dias(comb)
-                    ee, et = n_empalmes(comb)
-                    grupos.append((n, dd, ee, et, nn, tuple(sorted(x[0] for x in comb))))
+        def dfs(i, comb):
+            if comb:
+                dd, nn = np_dias(comb)
+                ee, et = n_empalmes(comb)
+                grupos.append((len(comb), dd, ee, et, nn, tuple(sorted(x[0] for x in comb))))
+            for j in range(i, len(orden)):
+                if all(compat_memo(orden[j], c) for c in comb):
+                    dfs(j + 1, comb + [orden[j]])
+        dfs(0, [])
         # orden: mas cursos -> menos dias -> mas empalmes plenos -> mas empalmes con traslado -> menos NP
         grupos.sort(key=lambda g: (-g[0], g[1], -g[2], -g[3], g[4], g[5]))
         por_t = [(n, sum(1 for g in grupos if g[0] == n)) for n in range(1, max(g[0] for g in grupos) + 1)] if grupos else []
@@ -556,7 +571,7 @@ def procesar(code, D, archivo):
 
     def generar_vivo():
         """Planilla de consulta en vivo: cursos (con marca) + combinaciones con columna de estado."""
-        datos_coords = cargar_coords()   # una sola lectura del JSON (antes: una por fila)
+        # datos_coords llega por closure desde procesar: una lectura por asignatura (C2)
         wbv = openpyxl.Workbook()
         wsv = wbv.active
         assert wsv is not None
