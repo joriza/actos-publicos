@@ -23,6 +23,7 @@ Trabajo por etapas en rama `optimizaciones-proceso`, con confirmación del usuar
 - Etapa 2 — Docs (pendiente): H5/H6 actualizar reglas.md (orden P2 real, EXCL congelado, ubicación de FR y CORRECCIONES).
 - Etapa 2 — Docs: T13 (H5/H6) reglas.md sincronizado con el código: EXCL marcado como congelado/comentario con advertencia de no re-agregar; orden real del filtro P2 (ilegible → ocupado → sede-ancla → banda ROJO/ROJO+ con rehabilitación vía ancla); FR fuente única horarios_ocupados.md via horarios.py; CORRECCIONES fuente única correcciones.py con política aplicar_correcciones. [LISTA: sin cambios de código; verificación de lectura contra pipeline_asignatura.py:437-456 y :69-77]
 - Etapa 3 — Rendimiento (pendiente): H3 hoist de coords + memo por escuela; H4 main() en pipeline, eliminar duplicación de elegibles en coords.py.
+- Etapa 3 — Rendimiento: T14 (H3) coords.py memoizado (cargar por proceso, banda_efectiva y zona_ancla por escuela con identidad de datos); el pipeline carga coords UNA vez por corrida (viaja en D['coords']) en vez de por asignatura. T15 (H4) pipeline import-seguro: argv/tag/simulación via _configurar() y efectos de agenda/consolidado via _avisar_agenda_y_consolidado(), ambos solo desde main(); helper único elegibles_de_vivos() junto al módulo que escribe los vivos, y coords.py --verificar lo consume (se elimina el bucle duplicado). [LISTA: import silencioso verificado, memos consistentes, elegibles NTI ok, diferencial 0 filas vivo NTI, prueba_regla_ocupacion verde]
 - Etapa 4 — Menores (pendiente): H7 predicado ocupado/cierre importable; H9 convención de rutas; H10 orígenes vigentes únicos; H11-H15.
 
 ## Log (continuación)
@@ -44,3 +45,4 @@ Trabajo por etapas en rama `optimizaciones-proceso`, con confirmación del usuar
 - L4: "ok, inicie la primer etapa" — confirmación de la Etapa 1 de la ronda 3 (H1/H8 fuente única de mapeo de encabezados y días; H2 política de correcciones como función única). Verificado: consolidar y pipeline NTI contra línea base con 0 celdas de diferencia; prueba_regla_ocupacion.py verde.
 - L5: corte de slice de la ronda 3 Etapa 1: commit `cb4916f` lleva la rama a ~804 líneas cambiadas desde origin/main (nuevo slice). Entrega (push/PR/merge): decisión del usuario.
 - L6: "si" — confirmación de la Etapa 2 (docs). reglas.md actualizado en 4 puntos (H5/H6); commit incluido en Etapa 2.
+- L7: "si" — confirmación de la Etapa 3 (rendimiento). T14/T15; verificado con import silencioso, memos, diferencial 0 filas y regresión verde.

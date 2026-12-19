@@ -36,18 +36,29 @@ RECARGO_TRAFICO = 2.0   # usuario 2026-12-17: tiempos reales bajo trafico urbano
 
 UA = {'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36'}
 
+# memo del JSON cargado (ver cargar/guardar); None = aun no leido
+_DATOS_CACHE = None
+
 
 def cargar():
     """Lee el JSON de coordenadas (crea el inicial si no existe). Un JSON corrupto o
-    ilegible no corta el analisis: respaldo en la constante con aviso en pantalla."""
+    ilegible no corta el analisis: respaldo en la constante con aviso en pantalla.
+    Memoizado por proceso (H3 ronda 3): pipeline y herramientas repiten la lectura muchas
+    veces por corrida; el JSON solo cambia via guardar(), que actualiza el cache."""
+    global _DATOS_CACHE
+    if _DATOS_CACHE is not None:
+        return _DATOS_CACHE
     if os.path.exists(ARCHIVO_COORDS):
         try:
             with open(ARCHIVO_COORDS, encoding='utf-8') as fh:
-                return json.load(fh)
+                datos = json.load(fh)
         except (OSError, ValueError) as e:
             print(f'aviso: {ARCHIVO_COORDS} no se pudo leer ({e}); se usa el domicilio de respaldo y escuelas sin coords')
-            return {'escuelas': {}}
-    return {'domicilio': {'lat': DOMICILIO_RESPALDO[0], 'lng': DOMICILIO_RESPALDO[1], 'nombre': 'Domicilio docente'}, 'escuelas': {}}
+            datos = {'escuelas': {}}
+    else:
+        datos = {'domicilio': {'lat': DOMICILIO_RESPALDO[0], 'lng': DOMICILIO_RESPALDO[1], 'nombre': 'Domicilio docente'}, 'escuelas': {}}
+    _DATOS_CACHE = datos
+    return datos
 
 
 def domicilio(datos=None):
@@ -62,9 +73,11 @@ def domicilio(datos=None):
 
 
 def guardar(datos):
+    global _DATOS_CACHE
     os.makedirs(os.path.dirname(ARCHIVO_COORDS), exist_ok=True)
     with open(ARCHIVO_COORDS, 'w', encoding='utf-8') as fh:
         json.dump(datos, fh, ensure_ascii=False, indent=1, sort_keys=True)
+    _DATOS_CACHE = datos   # el cache queda sincronizado con lo persistido (misma identidad)
 
 
 def haversine_km(lat1, lng1, lat2, lng2):
@@ -115,32 +128,54 @@ def banda_base(km):
 def banda_efectiva(esc, datos=None):
     """Banda efectiva de la escuela (reglas piloto §2): campo opcional 'banda_efectiva' por
     escuela en el JSON (accesibilidad combinada con base, dato del usuario). Sin campo,
-    efectiva = base. Sin coordenadas devuelve None (sin banda; entra sin exclusion)."""
+    efectiva = base. Sin coordenadas devuelve None (sin banda; entra sin exclusion).
+    Memoizada por escuela (H3 ronda 3): el haversine contra el domicilio no cambia dentro de
+    una corrida; el cache se valida por identidad del dict de datos (si cambia el JSON,
+    cambia la identidad y se recalcula)."""
     datos = datos or cargar()
+    hit = _BANDA_CACHE.get(esc)
+    if hit is not None and hit[0] is datos:
+        return hit[1]
     c = datos['escuelas'].get(esc)
     if not c:
-        return None
-    lat0, lng0 = domicilio(datos)
-    km = haversine_km(lat0, lng0, c['lat'], c['lng'])
-    return c.get('banda_efectiva', banda_base(km))
+        res = None
+    else:
+        lat0, lng0 = domicilio(datos)
+        km = haversine_km(lat0, lng0, c['lat'], c['lng'])
+        res = c.get('banda_efectiva', banda_base(km))
+    _BANDA_CACHE[esc] = (datos, res)
+    return res
+
+
+_BANDA_CACHE = {}
+_ZONA_CACHE = {}
 
 
 def zona_ancla(esc, anclas, datos=None, radio_m=RADIO_ANCLA_M):
     """Anclas dentro de la zona de 'esc': las que quedan a <= radio_m (default 1550 m).
-    Devuelve [(ancla, metros)] ordenado por distancia; [] si 'esc' no tiene coordenadas."""
+    Devuelve [(ancla, metros)] ordenado por distancia; [] si 'esc' no tiene coordenadas.
+    Memoizada por (escuela, anclas, radio) con identidad de datos (H3 ronda 3): las distancias
+    a cada ancla se repiten por curso; solo dependen de las coordenadas, no de las sesiones."""
     datos = datos or cargar()
+    clave = (esc, tuple(sorted(anclas)), radio_m)
+    hit = _ZONA_CACHE.get(clave)
+    if hit is not None and hit[0] is datos:
+        return hit[1]
     c = datos['escuelas'].get(esc)
     if not c:
-        return []
-    res = []
-    for a in anclas:
-        ca = datos['escuelas'].get(a)
-        if not ca:
-            continue
-        m = haversine_km(c['lat'], c['lng'], ca['lat'], ca['lng']) * 1000
-        if m <= radio_m:
-            res.append((a, round(m)))
-    return sorted(res, key=lambda t: t[1])
+        res = []
+    else:
+        res = []
+        for a in anclas:
+            ca = datos['escuelas'].get(a)
+            if not ca:
+                continue
+            m = haversine_km(c['lat'], c['lng'], ca['lat'], ca['lng']) * 1000
+            if m <= radio_m:
+                res.append((a, round(m)))
+        res = sorted(res, key=lambda t: t[1])
+    _ZONA_CACHE[clave] = (datos, res)
+    return res
 
 
 def resolver_enlace(url):
@@ -225,28 +260,12 @@ def principal(argv):
         print('sin enlace resoluble (quedan pendientes):', ', '.join(fallas))
 
     if verificar and codigos:
-        # escuelas de los ELEGIBLES actuales: leo los vivos ya generados (bloque de cursos, col C)
-        # sin importar el pipeline (su validacion de argv al importar rompe con otros args)
-        import glob as _glob
+        # escuelas de los ELEGIBLES actuales: una sola implementacion en pipeline_asignatura
+        # (H4 ronda 3: el import ya es seguro — sin argv ni efectos al importar — y la lectura
+        # de vivos vive junto al modulo que los ESCRIBE, no duplicada aca)
+        from pipeline_asignatura import elegibles_de_vivos
 
-        import openpyxl
-        eleg = set()
-        for cod in codigos:
-            vivos = _glob.glob(f'salidas/*DD_{cod}_*_comb_vivo.xlsx')
-            if not vivos:
-                print(f'aviso: sin vivo para {cod}, salteo')
-                continue
-            wbv = openpyxl.load_workbook(sorted(vivos, key=os.path.getmtime)[-1])
-            wsv = wbv.worksheets[0]
-            leyendo = False
-            for r in wsv.iter_rows(values_only=True):
-                if r[0] == 'Tomado':
-                    leyendo = True
-                    continue
-                if leyendo:
-                    if r[1] is None:
-                        break
-                    eleg.add(str(r[2]))
+        eleg = elegibles_de_vivos(codigos)
         falta = sorted(e for e in eleg if e not in datos['escuelas'])
         print(f'escuelas de elegibles ({"/".join(codigos)}) sin coordenadas:', ', '.join(falta) or 'ninguna')
     return 0

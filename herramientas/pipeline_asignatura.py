@@ -38,26 +38,38 @@ from origen import (
 
 # convencion del proyecto: comentarios y salidas en espanol
 
-CODES_ARG = sys.argv[1].upper() if len(sys.argv) > 1 else 'MTM'   # codigo(s): 'NTI' o 'NTI,FQA' o 'ALL'
+# Configuracion de ejecucion con defaults; main() la sobreescribe con argv (H4 ronda 3):
+# importar este modulo NO lee argv ni ejecuta efectos (sin subprocess ni salidas), para que
+# coords.py y otras herramientas puedan importarlo con sus propios argumentos.
+CODES_ARG = 'MTM'   # codigo(s): 'NTI' o 'NTI,FQA' o 'ALL'
 # default: la fuente de verdad (planilla Google local, decision usuario 2026-12-19); el
 # origen historico crudo DD-Secundaria-2026.xlsx se usa solo pasandolo explicitamente
-ARCHIVO = sys.argv[2] if len(sys.argv) > 2 else 'entradas/DD-Secundaria-Google-2026.xlsx'
+ARCHIVO = 'entradas/DD-Secundaria-Google-2026.xlsx'
 # tag de salida: 'secundaria' para el origen historico; para otro origen se deriva del nombre
 # del archivo (entradas/DD-Adultos-2026.xlsx -> 'adultos'). Acepta rutas con directorio.
 # reinician al cambiar de archivo origen; las generales (franjas, exclusiones acumulativas) siguen aplicando.
-TAG_BASE = 'secundaria' if os.path.basename(ARCHIVO) == 'DD-Secundaria-2026.xlsx' else re.sub(r'^DD-|-(20\d{2})(_simu)?\.xlsx$', '', os.path.basename(ARCHIVO)).lower()
-# validacion temprana: un argumento fuera del formato esperado (con directorio, otro sufijo o
-# mayusculas) produciria un tag invalido y fallaria a mitad de corrida, con salidas parciales
-if not re.fullmatch(r'[a-z0-9_-]+', TAG_BASE):
-    sys.exit(f"nombre de origen no soportado: {ARCHIVO!r} (se espera DD-<tag>-<anio>.xlsx)")
-
+TAG_BASE = 'secundaria'
 # simulacion (no permanente): con EXCL_CURSOS_SIM='9029,9030,...' se sacan esos cursos de p3 solo
 # para esta corrida y la salida lleva sufijo _sim en el nombre del archivo
-SIM_CURSOS = {int(x) for x in os.environ.get('EXCL_CURSOS_SIM', '').replace(' ', '').split(',') if x}
-SUFIJO_SIM = '_sim' if SIM_CURSOS else ''
+SIM_CURSOS = set()
+SUFIJO_SIM = ''
 # nota: la disponibilidad por Docente Designado/CUIL ya NO es simulacion (decision usuario
 # 2026-12-15: con una de las dos columnas con dato el curso esta ocupado, regla permanente);
 # el sufijo _sim queda solo para EXCL_CURSOS_SIM
+
+
+def _configurar(argv):
+    """Parsea argv y valida el tag. Unica via de efectos de configuracion (H4 ronda 3): un
+    argumento fuera del formato esperado (con directorio, otro sufijo o mayusculas) produciria
+    un tag invalido y fallaria a mitad de corrida, con salidas parciales."""
+    global CODES_ARG, ARCHIVO, TAG_BASE, SIM_CURSOS, SUFIJO_SIM
+    CODES_ARG = argv[1].upper() if len(argv) > 1 else 'MTM'
+    ARCHIVO = argv[2] if len(argv) > 2 else 'entradas/DD-Secundaria-Google-2026.xlsx'
+    TAG_BASE = 'secundaria' if os.path.basename(ARCHIVO) == 'DD-Secundaria-2026.xlsx' else re.sub(r'^DD-|-(20\d{2})(_simu)?\.xlsx$', '', os.path.basename(ARCHIVO)).lower()
+    if not re.fullmatch(r'[a-z0-9_-]+', TAG_BASE):
+        sys.exit(f"nombre de origen no soportado: {ARCHIVO!r} (se espera DD-<tag>-<anio>.xlsx)")
+    SIM_CURSOS = {int(x) for x in os.environ.get('EXCL_CURSOS_SIM', '').replace(' ', '').split(',') if x}
+    SUFIJO_SIM = '_sim' if SIM_CURSOS else ''
 
 # frescura del origen web (decision usuario 2026-12-15): la web cambia a lo sumo cada 24 hs;
 # con un local mas fresco que eso se procesa directo, sin tocar la red
@@ -159,27 +171,31 @@ ANCLAS = sorted({fe for franjas in FR.values() for _fa, _fb, fe in franjas} - CU
 # (hoy DM0461/MS0007, politica permanente 2026-12-17: sin ningun tipo de exclusion).
 _SEDE_ANCLA = {_GRUPO_DE.get(a, a) for a in ANCLAS}
 AGENDA = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'horarios_ocupados.xlsx')
-if os.path.exists(AGENDA) and os.path.getmtime(AGENDA) < os.path.getmtime(_RUTA_FRANJAS):
-    if os.environ.get('AGENDA_AUTO') == '0':   # tests: sin efectos sobre archivos de produccion
-        print('aviso: horarios_ocupados.xlsx desactualizado (AGENDA_AUTO=0, no se regenera)')
-    else:
-        # decision usuario 2026-12-19: regeneracion automatica (antes solo avisaba)
-        print('horarios_ocupados.md es mas nuevo que la agenda: regenero horarios_ocupados.xlsx...')
-        r = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__) or '.', 'generar_agenda.py')])
-        if r.returncode != 0:
-            print(f'aviso: la agenda no se pudo regenerar (¿Excel abierto con el archivo? exit {r.returncode}); '
-                  'correla a mano con: python herramientas/generar_agenda.py')
-
 # frescura del consolidado (decision usuario 2026-12-19): como el consolidado es regeneracion
 # manual, el pipeline avisa si quedo viejo respecto de las planillas Google locales
 CONSOLIDADO = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'entradas', 'DD-consolidado-2026.xlsx')
 _ORIGENES_WEB = sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'entradas', 'DD-*-Google-*.xlsx')))
-if os.path.exists(CONSOLIDADO) and _ORIGENES_WEB:
-    _viejos = [os.path.basename(f) for f in _ORIGENES_WEB
-               if os.path.getmtime(CONSOLIDADO) < os.path.getmtime(f)]
-    if _viejos:
-        print(f'aviso: el consolidado (DD-consolidado-2026.xlsx) es mas viejo que {_viejos}; '
-              'regenerar con: python herramientas/consolidar.py')
+
+
+def _avisar_agenda_y_consolidado():
+    """Efectos de arranque (H4 ronda 3: corren desde main(), NO al importar): regeneracion
+    automatica de la agenda si el md es mas nuevo, y aviso de consolidado viejo."""
+    if os.path.exists(AGENDA) and os.path.getmtime(AGENDA) < os.path.getmtime(_RUTA_FRANJAS):
+        if os.environ.get('AGENDA_AUTO') == '0':   # tests: sin efectos sobre archivos de produccion
+            print('aviso: horarios_ocupados.xlsx desactualizado (AGENDA_AUTO=0, no se regenera)')
+        else:
+            # decision usuario 2026-12-19: regeneracion automatica (antes solo avisaba)
+            print('horarios_ocupados.md es mas nuevo que la agenda: regenero horarios_ocupados.xlsx...')
+            r = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__) or '.', 'generar_agenda.py')])
+            if r.returncode != 0:
+                print(f'aviso: la agenda no se pudo regenerar (¿Excel abierto con el archivo? exit {r.returncode}); '
+                      'correla a mano con: python herramientas/generar_agenda.py')
+    if os.path.exists(CONSOLIDADO) and _ORIGENES_WEB:
+        _viejos = [os.path.basename(f) for f in _ORIGENES_WEB
+                   if os.path.getmtime(CONSOLIDADO) < os.path.getmtime(f)]
+        if _viejos:
+            print(f'aviso: el consolidado (DD-consolidado-2026.xlsx) es mas viejo que {_viejos}; '
+                  'regenerar con: python herramientas/consolidar.py')
 DIAS_BASE = DIAS_COD   # unica tabla de dias del proyecto (horarios.py); indexing por numero de dia
 
 def compat(x, y):
@@ -430,7 +446,7 @@ def procesar(code, D, archivo):
     rows = [(p['ref'], p['esc'], p['turno'], p['ses']) for p in parsed if not p['causa']]
     p2 = []
     caen2 = []
-    datos_coords = cargar_coords()   # una lectura por asignatura (bandas y zonas de ancla)
+    datos_coords = D.get('coords') or cargar_coords()   # una lectura por corrida (H3 ronda 3: la carga hace main y viaja en D)
     for ref, esc, _turno, ses in rows:
         if ref in marcados_ilegibles:
             caen2.append((ref, esc, CAUSA_ILEGIBLE))
@@ -648,9 +664,41 @@ def procesar(code, D, archivo):
         print(f'respaldo local no generado ({e})')
 
 
+def elegibles_de_vivos(codigos):
+    """Escuelas de los ELEGIBLES actuales, leidas de los vivos ya generados (bloque de cursos,
+    col C desde la fila 'Tomado'). Fuente del formato: este modulo ESCRIBE los vivos; leerlos
+    aqui es una cache barata (re-ejecutar el filtro completo para saberlo seria mas caro).
+    Unica implementacion (H4 ronda 3): antes coords.py --verificar duplicaba este bucle
+    porque importar este modulo rompia con otros argv; hoy el import es seguro."""
+    import glob as _glob
+
+    import openpyxl
+    eleg = set()
+    for cod in codigos:
+        vivos = _glob.glob(f'salidas/*DD_{cod}_*_comb_vivo.xlsx')
+        if not vivos:
+            print(f'aviso: sin vivo para {cod}, salteo')
+            continue
+        wbv = openpyxl.load_workbook(sorted(vivos, key=os.path.getmtime)[-1])
+        wsv = wbv.worksheets[0]
+        leyendo = False
+        for r in wsv.iter_rows(values_only=True):
+            if r[0] == 'Tomado':
+                leyendo = True
+                continue
+            if leyendo:
+                if r[1] is None:
+                    break
+                eleg.add(str(r[2]))
+    return eleg
+
+
 if __name__ == '__main__':
+    _configurar(sys.argv)
     asegurar_origen_fresco(ARCHIVO)
+    _avisar_agenda_y_consolidado()
     D = cargar_origen(ARCHIVO)
+    D['coords'] = cargar_coords()   # una lectura de coords POR CORRIDA (H3 ronda 3): viaja en D
     if CODES_ARG == 'ALL':
         codes = sorted({p['pid'] for p in D['parsed']})
         print(f'lote ALL: {len(codes)} asignaturas presentes en el origen: {", ".join(codes)}')
