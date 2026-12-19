@@ -24,7 +24,7 @@ from coords import cargar as cargar_coords
 from coords import traslado_txt
 from coords import zona_ancla as zona_ancla_de
 from correcciones import CORRECCIONES
-from horarios import f, hm_celdas, leer_franjas_ocupadas
+from horarios import es_color_rojo, f, hm_celdas, leer_franjas_ocupadas
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
 # convencion del proyecto: comentarios y salidas en espanol
@@ -316,7 +316,7 @@ def cargar_origen(archivo):
             # datos (antes se calculaba por posicion relativa y derivaba si el origen tiene filas sin PID)
             c_ref = ws_font.cell(row=fila_i, column=1)
             col = c_ref.font.color
-            es_roja = bool(col and col.type == 'rgb' and isinstance(col.rgb, str) and 'FF0000' in col.rgb.upper())
+            es_roja = col is not None and col.type == 'rgb' and es_color_rojo(col.rgb)
             if es_roja:
                 causa = 'vacante cubierta (roja)'
             else:
