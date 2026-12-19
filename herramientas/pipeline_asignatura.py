@@ -30,7 +30,9 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 # convencion del proyecto: comentarios y salidas en espanol
 
 CODES_ARG = sys.argv[1].upper() if len(sys.argv) > 1 else 'MTM'   # codigo(s): 'NTI' o 'NTI,FQA' o 'ALL'
-ARCHIVO = sys.argv[2] if len(sys.argv) > 2 else 'entradas/DD-Secundaria-2026.xlsx'
+# default: la fuente de verdad (planilla Google local, decision usuario 2026-12-19); el
+# origen historico crudo DD-Secundaria-2026.xlsx se usa solo pasandolo explicitamente
+ARCHIVO = sys.argv[2] if len(sys.argv) > 2 else 'entradas/DD-Secundaria-Google-2026.xlsx'
 # tag de salida: 'secundaria' para el origen historico; para otro origen se deriva del nombre
 # del archivo (entradas/DD-Adultos-2026.xlsx -> 'adultos'). Acepta rutas con directorio.
 # reinician al cambiar de archivo origen; las generales (franjas, exclusiones acumulativas) siguen aplicando.
