@@ -8,14 +8,20 @@ Uso: python -X utf8 herramientas/consolidar.py   (lee los origenes de entradas/)
 import os
 import re
 import sys
-import unicodedata
 
 import openpyxl
-from correcciones import CORRECCIONES
-from horarios import f, normalizar_dia
 from openpyxl import utils as oxl_utils
 from openpyxl.styles import Alignment, Font, PatternFill
-from origen import buscar_fila_encabezado, cargar_libro_doble, es_celda_roja
+
+from correcciones import aplicar_correcciones
+from horarios import f, normalizar_dia
+from origen import (
+    buscar_fila_encabezado,
+    cargar_libro_doble,
+    col_hdr,
+    cols_dias_hdr,
+    es_celda_roja,
+)
 
 # convencion del proyecto: comentarios y salidas en espanol
 
@@ -30,13 +36,8 @@ ORIGENES = [
 SALIDA = os.path.join('entradas', 'DD-consolidado-2026.xlsx')   # entrada comun/cache de ejecuciones
 DIAS = ['Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes']          # nombres con 5 dias (L-V)
 DIAS_SAB = ['Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes', 'Sabado']   # con Sabado (L-S)
-_DIAS_CANON = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado']   # orden canonico
-
-
-def _norm_encabezado(s):
-    """Encabezado de celda a clave comparable: lower + sin acentos."""
-    s = str(s or '').strip().lower()
-    return ''.join(c for c in unicodedata.normalize('NFD', s) if unicodedata.category(c) != 'Mn')
+DIAS_TITULO = {'LUN': 'Lunes', 'MAR': 'Martes', 'MIE': 'Miercoles', 'JUE': 'Jueves',
+               'VIE': 'Viernes', 'SAB': 'Sabado'}   # codigo canonico -> nombre del consolidado
 
 
 def _ref_int(v):
@@ -52,29 +53,22 @@ def _mapear_columnas(fila_hdr, archivo):
     """Deriva del encabezado la posicion de las columnas de dias y de las que les siguen
     (Observaciones, Tipo de Vacante, CUPOF, Docente, CUIL). Con 5 dias reproduce exactamente
     las posiciones fijas viejas; si el operador agrega Sabado, todo el bloque posterior se
-    corre una columna en vez de quedar desalineado. Salvaguarda: dias completos y en orden
-    canonico LUN..SAB (mismo criterio que el pipeline)."""
-    cols_dias = [j for j, v in enumerate(fila_hdr) if _norm_encabezado(v) in _DIAS_CANON]
-    if not cols_dias:
-        sys.exit(f'{archivo}: encabezado sin columnas de dias (Lunes..Viernes)')
-    orden = [_DIAS_CANON.index(_norm_encabezado(fila_hdr[j])) for j in cols_dias]
-    if orden != list(range(len(cols_dias))):
-        sys.exit(f'{archivo}: dias del origen no estan en orden canonico LUN..SAB '
-                 f'(columnas {cols_dias}); avisar al usuario para extender el soporte')
+    corre una columna en vez de quedar desalineado. Salvaguarda de orden canonico LUN..SAB
+    compartida con el pipeline via origen.cols_dias_hdr (DRY ronda 3)."""
+    pares_dias = cols_dias_hdr(fila_hdr, archivo)
+    cols_dias = [j for j, _ in pares_dias]
     d0, n = cols_dias[0], len(cols_dias)
 
     def _col(prefixes, default):
-        """Columna por prefijo de encabezado normalizado; fallback a la posicion fija historica
-        (conservador: con las planillas actuales ambas coinciden)."""
-        for j, v in enumerate(fila_hdr):
-            if _norm_encabezado(v).startswith(prefixes):
-                return j
-        return default
+        """Columna por prefijo de encabezado normalizado (via origen.col_hdr); fallback a la
+        posicion fija historica (conservador: con las planillas actuales ambas coinciden)."""
+        j = col_hdr(fila_hdr, prefixes)
+        return default if j is None else j
 
     return {
         'dias': cols_dias,
         'nombres': (DIAS if n == 5 else DIAS_SAB if n == 6 else None) or
-                   [DIAS[i] if i < 5 else 'Sabado' for i in range(n)],
+                   [DIAS_TITULO[cod] for _, cod in pares_dias],
         'esc': _col(('escuela',), 1),
         'dir': _col(('direccion',), 2),
         'loc': _col(('localidad',), 3),
@@ -118,9 +112,6 @@ def cargar(archivo, rama):
         docente = str(r[cols['docente']] or '').strip()
         cuil = str(r[cols['cuil']] or '').strip()   # CUIL del ocupante si ya se cargo
         # estado: cubierta (roja) > cierre de curso > ocupada > horario
-        # REGLA GENERAL (reglas.md, decision usuario 2026-12-15): basta UNA de las dos
-        # columnas (CUIL o Docente Designado) con dato para que el curso este OCUPADO;
-        # incluye marcas informativas como 'POSIBLE CIERRE' / 'NO CORRESPONDE'.
         col = ws_font.cell(row=fila_i, column=1)
         es_roja = es_celda_roja(col)
         if es_roja:
@@ -132,27 +123,30 @@ def cargar(archivo, rama):
         else:
             estado = ''
 
+        # REGLA UNICA DE CORRECCIONES (decision usuario 2026-12-19, politica central en
+        # correcciones.aplicar_correcciones, igual que el pipeline): reparar solo dias ilegibles
+        # o sin dato; si el dia tiene sesion legible, manda la planilla y la correccion se avisa
+        # ignorada. La decision aplicar/ignorar se consulta UNA vez por fila; cada dia aplica su
+        # resultado a la celda normalizada.
+        crudos_dias = [r[j] for j in cols['dias']]
+        nds_dias = [normalizar_dia(c) for c in crudos_dias]
+        legibles = {k for k, (crudo, nd) in enumerate(zip(crudos_dias, nds_dias, strict=False))
+                    if nd and str(crudo or '').strip()}
+        aplicables, ignorados = aplicar_correcciones(ref, legibles)
         dias = []
         ilegible = False
-        for k, j in enumerate(cols['dias']):
-            crudo = r[j]
-            nd = normalizar_dia(crudo)
-            # REGLA UNICA DE CORRECCIONES (decision usuario 2026-12-19, politica central en
-            # correcciones.py, igual que el pipeline): reparar solo dias ilegibles o sin dato;
-            # si el dia tiene sesion legible, manda la planilla y la correccion se avisa ignorada
-            corregir = ref in CORRECCIONES and k in CORRECCIONES[ref]
-            if nd is None or not str(crudo or '').strip():
-                if corregir:
-                    dias.append(' + '.join(f'{f(a)}-{f(b)}' for a, b in CORRECCIONES[ref][k]))
-                else:
-                    if nd is None:
-                        ilegible = True
-                    dias.append(str(crudo or '').strip())
+        for k, (crudo, nd) in enumerate(zip(crudos_dias, nds_dias, strict=False)):
+            if k in aplicables:
+                dias.append(' + '.join(f'{f(a)}-{f(b)}' for a, b in aplicables[k]))
+            elif nd is None or not str(crudo or '').strip():
+                if nd is None:
+                    ilegible = True
+                dias.append(str(crudo or '').strip())
             else:
-                if corregir:
-                    print(f'aviso: correccion ref {ref} ignorada en el dia {k} ({nd}): el dia tiene '
-                          f'sesion legible y manda la planilla (quitar la correccion si debe aplicarse)')
                 dias.append(nd)
+        for k in ignorados:
+            print(f'aviso: correccion ref {ref} ignorada en el dia {k} ({nds_dias[k]}): el dia tiene '
+                  f'sesion legible y manda la planilla (quitar la correccion si debe aplicarse)')
         if not estado:
             if ilegible:
                 estado = 'Horario ilegible'

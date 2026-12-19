@@ -4,8 +4,12 @@ Fuente unica de: carga del libro doble (valores cacheados + formatos), deteccion
 de encabezado y deteccion de celda cubierta en rojo. Los orígenes aceptan encabezado largo
 ('Referencia...') o corto ('Ref...'): misma regla para todos los consumidores.
 """
+import sys
+import unicodedata
+
 import openpyxl
-from horarios import es_color_rojo
+
+from horarios import DIAS_COD, es_color_rojo
 
 
 def cargar_libro_doble(archivo):
@@ -22,6 +26,47 @@ def buscar_fila_encabezado(ws):
         if row[0] is not None and str(row[0]).strip().lower().startswith(('referencia', 'ref')):
             return i
     return None
+
+
+def norm_encabezado(s):
+    """Encabezado de celda a clave comparable: lower + sin acentos.
+    Fuente unica compartida por pipeline y consolidar (DRY, ronda 3): antes cada
+    consumidor normalizaba a su manera (dict manual con acentos vs unicodedata).
+    """
+    s = str(s or '').strip().lower()
+    return ''.join(c for c in unicodedata.normalize('NFD', s) if unicodedata.category(c) != 'Mn')
+
+
+# nombre de dia del encabezado (sin acentos, post norm_encabezado) -> codigo canonico
+dias_nombre_a_codigo = {
+    'lunes': 'LUN', 'martes': 'MAR', 'miercoles': 'MIE', 'jueves': 'JUE',
+    'viernes': 'VIE', 'sabado': 'SAB',
+}
+assert set(dias_nombre_a_codigo.values()) == set(DIAS_COD)   # salvaguarda de coherencia
+
+
+def cols_dias_hdr(fila_hdr, archivo):
+    """Columnas de dias del encabezado -> [(indice_col, 'LUN'..)] en orden canonico LUN..SAB.
+    Fuente unica (DRY, ronda 3): mismo criterio de salvage para todos los consumidores
+    (decision usuario 2026-12-15): si un origen salta o reordena un dia, fallar aca es mejor
+    que etiquetar mal las salidas. fila_hdr: valores crudos de la fila de encabezado.
+    """
+    pares = [(j, dias_nombre_a_codigo[norm_encabezado(v)]) for j, v in enumerate(fila_hdr)
+             if norm_encabezado(v) in dias_nombre_a_codigo]
+    if not pares:
+        sys.exit(f'{archivo}: encabezado sin columnas de dias (LUN..SAB)')
+    dias = [cod for _, cod in pares]
+    canonica = [n for n in DIAS_COD if n in dias]
+    if dias != canonica:
+        sys.exit(f'{archivo}: dias del origen no estan en orden canonico LUN..SAB '
+                 f'(columnas {[j for j, _ in pares]}); avisar al usuario para extender el soporte')
+    return pares
+
+
+def col_hdr(fila_hdr, prefixes):
+    """Indice de la primera columna cuyo encabezado normalizado empieza con alguno de los
+    prefijos; None si no aparece (cada consumidor decide su fallback/aviso)."""
+    return next((j for j, v in enumerate(fila_hdr) if norm_encabezado(v).startswith(prefixes)), None)
 
 
 def es_celda_roja(celda):

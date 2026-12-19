@@ -17,3 +17,27 @@ con estilos distintos: el vivo es el menu tecnico de decision y el consolidado e
 humano de verificacion. NO unificar sin orden directa del usuario.
 """
 CORRECCIONES = {9026: {0: [(1110, 1145)]}}
+
+
+def aplicar_correcciones(ref, dias_legibles):
+    """POLITICA UNICA DE APLICACION (decision usuario 2026-12-19, fuente unica ronda 3 DRY):
+    una correccion SOLO repara dias ilegibles o sin dato; si el dia tiene sesion legible,
+    manda la planilla y la correccion se AVISA como ignorada en pantalla (el usuario decide
+    aplicarla — quitando el aviso — o eliminar la correccion).
+
+    ref: referencia del curso. dias_legibles: iterable de indices de dia (0=LUN..5=SAB) con
+    sesion parseada sin dudo. Devuelve (aplicables, ignorados):
+      aplicables: dict {indice_de_dia: [(inicio, fin), ...]} a reemplazar en el dia;
+      ignorados:  lista de indices de dia cuya correccion se ignora (dia legible).
+    pipeline_asignatura.py y consolidar.py aplican el resultado cada uno a su estructura
+    (sesiones tecnicas vs celdas normalizadas) pero la decision de aplicar/ignorar vive SOLO aqui.
+    """
+    if ref not in CORRECCIONES:
+        return {}, []
+    aplicables, ignorados = {}, []
+    for d_c, rangos in CORRECCIONES[ref].items():
+        if d_c in dias_legibles:
+            ignorados.append(d_c)
+        else:
+            aplicables[d_c] = rangos
+    return aplicables, ignorados

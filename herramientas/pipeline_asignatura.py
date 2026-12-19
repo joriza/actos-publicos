@@ -19,15 +19,22 @@ import sys
 import time
 
 import openpyxl
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+
 from causas import CAUSA_BANDA, CAUSA_ILEGIBLE, CAUSA_OCUPADO
 from coords import banda_efectiva as banda_efectiva_de
 from coords import cargar as cargar_coords
 from coords import traslado_txt
 from coords import zona_ancla as zona_ancla_de
-from correcciones import CORRECCIONES
+from correcciones import CORRECCIONES, aplicar_correcciones
 from horarios import DIAS_COD, f, hm_celdas, leer_franjas_ocupadas, rango_valido
-from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
-from origen import buscar_fila_encabezado, cargar_libro_doble, es_celda_roja
+from origen import (
+    buscar_fila_encabezado,
+    cargar_libro_doble,
+    col_hdr,
+    cols_dias_hdr,
+    es_celda_roja,
+)
 
 # convencion del proyecto: comentarios y salidas en espanol
 
@@ -255,25 +262,19 @@ def cargar_origen(archivo):
     fila_header = buscar_fila_encabezado(ws)
     assert fila_header, 'no encontre la fila de encabezado Referencia/Ref'
     _hdr = [str(v or '').strip().lower() for v in next(ws.iter_rows(min_row=fila_header, max_row=fila_header, values_only=True))]
-    _DIAS_NOMBRE = {'lunes': 'LUN', 'martes': 'MAR', 'miercoles': 'MIE', 'miércoles': 'MIE',
-                    'jueves': 'JUE', 'viernes': 'VIE', 'sabado': 'SAB', 'sábado': 'SAB'}
-    col_pid = next((i for i, h in enumerate(_hdr) if 'pid' in h or h.startswith('asignatura')), None)
-    cols_dias = [(i, _DIAS_NOMBRE[h]) for i, h in enumerate(_hdr) if h in _DIAS_NOMBRE]
-    col_turno = next((i for i, h in enumerate(_hdr) if h.startswith('turno')), None)
-    col_docente = next((i for i, h in enumerate(_hdr) if 'docente' in h), None)
-    col_esc = next((i for i, h in enumerate(_hdr) if h.startswith('escuela')), None)
-    col_dir = next((i for i, h in enumerate(_hdr) if h.startswith('direccion')), None)
-    col_rama = next((i for i, h in enumerate(_hdr) if h.startswith('rama')), None)
-    col_cuil = next((i for i, h in enumerate(_hdr) if h.startswith('cuil')), None)
+    # mapeo encabezado -> columnas via helpers compartidos en origen.py (DRY ronda 3, misma
+    # normalizacion y salvage de orden canonico que consolidar.py; nada se asume por posicion)
+    col_pid = col_hdr(_hdr, ('pid', 'asignatura'))
+    cols_dias = cols_dias_hdr(_hdr, ARCHIVO)
+    col_turno = col_hdr(_hdr, ('turno',))
+    col_docente = col_hdr(_hdr, ('docente',))
+    col_esc = col_hdr(_hdr, ('escuela',))
+    col_dir = col_hdr(_hdr, ('direccion',))
+    col_rama = col_hdr(_hdr, ('rama',))
+    col_cuil = col_hdr(_hdr, ('cuil',))
     assert col_esc is not None and col_dir is not None, 'encabezado sin Escuela/Direccion'
-    dias = [nom for _, nom in cols_dias]
     assert col_pid is not None and cols_dias, 'encabezado sin PID ni dias'
-    # salvaguarda de orden (decision usuario 2026-12-15): en los origenes los dias siempre estan
-    # completos y en orden LUN..SAB; el indexing por posicion (DIAS_BASE) depende de eso. Si un
-    # origen futuro salta o reordena un dia, fallar aca es mejor que etiquetar mal las salidas.
-    canonica = [n for n in ['LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB'] if n in dias]
-    if dias != canonica:
-        sys.exit(f'los dias del origen no estan en orden canonico LUN..SAB: {dias} (aviso al usuario para extender el soporte)')
+    dias = [nom for _, nom in cols_dias]
     print(f'orden de dias del origen verificado (canonico LUN..SAB): {" > ".join(dias)}')
     print(f'entrada cruda: datos desde la fila {fila_header + 1} (PID col {col_pid + 1}, dias: {", ".join(dias)})')
 
@@ -314,30 +315,28 @@ def cargar_origen(archivo):
                 dudoso_curso = True
             else:
                 dias_legibles.add(d)
-        # REGLA UNICA DE CORRECCIONES (decision usuario 2026-12-19, compartida con consolidar.py;
-        # politica central en correcciones.py): una correccion SOLO repara dias ilegibles o sin
-        # dato; si el dia tiene sesion legible, manda la planilla y la correccion se AVISA como
-        # ignorada (caso concreto en pantalla: el usuario decide aplicarla o quitarla). Rescata
-        # filas TOTALMENTE ilegibles que de otro modo caerian en caen0 sin aviso ni rescue.
+        # REGLA UNICA DE CORRECCIONES (decision usuario 2026-12-19, politica central en
+        # correcciones.aplicar_correcciones, compartida con consolidar.py): una correccion SOLO
+        # repara dias ilegibles o sin dato; si el dia tiene sesion legible, manda la planilla y
+        # la correccion se AVISA como ignorada (caso concreto en pantalla: el usuario decide
+        # aplicarla o quitarla). Rescata filas TOTALMENTE ilegibles que de otro modo caerian
+        # en caen0 sin aviso ni rescue.
         if ref in CORRECCIONES:
-            aplicadas, ignoradas = [], []
-            for d_c, rangos in CORRECCIONES[ref].items():
-                if d_c in dias_legibles:
-                    ignoradas.append(dias[d_c])
-                    continue
+            aplicables, ignorados = aplicar_correcciones(ref, dias_legibles)
+            for d_c, rangos in aplicables.items():
                 ses = [(d, a, b) for d, a, b in ses if d != d_c]
                 ses += [(d_c, a, b) for a, b in rangos]
                 dias_dudosos.discard(d_c)
-                aplicadas.append(d_c)
             ses.sort()
             dudoso_curso = bool(dias_dudosos)
             if ref in marcados_ilegibles and not dudoso_curso:
                 marcados_ilegibles.remove(ref)
-            if aplicadas:
+            if aplicables:
                 print(f'correccion de dato aplicada (confirmada por el usuario): ref {ref} ->',
-                      ', '.join(f"{dias[d]} {f(a)}-{f(b)}" for d, a, b in ses if d in aplicadas))
-            if ignoradas:
-                print(f'aviso: correccion ref {ref} ignorada en {", ".join(ignoradas)}: el dia tiene '
+                      ', '.join(f"{dias[d_c]} {f(a)}-{f(b)}" for d_c, rangos in aplicables.items()
+                                for a, b in rangos))
+            if ignorados:
+                print(f'aviso: correccion ref {ref} ignorada en {", ".join(dias[d] for d in ignorados)}: el dia tiene '
                       f'sesion legible y manda la planilla (quitar la correccion si debe aplicarse)')
         causa = None
         if not ses and not dudoso_curso:
