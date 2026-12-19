@@ -12,9 +12,10 @@ import unicodedata
 
 import openpyxl
 from correcciones import CORRECCIONES
-from horarios import es_color_rojo, f, normalizar_dia
+from horarios import f, normalizar_dia
 from openpyxl import utils as oxl_utils
 from openpyxl.styles import Alignment, Font, PatternFill
+from origen import buscar_fila_encabezado, cargar_libro_doble, es_celda_roja
 
 # convencion del proyecto: comentarios y salidas en espanol
 
@@ -72,19 +73,12 @@ def _mapear_columnas(fila_hdr, archivo):
 
 def cargar(archivo, rama):
     """Lee un origen y devuelve filas normalizadas + contadores."""
-    wb_val = openpyxl.load_workbook(archivo, data_only=True)
-    wb_font = openpyxl.load_workbook(archivo)
+    wb_val, wb_font = cargar_libro_doble(archivo)
     ws, ws_font = wb_val.worksheets[0], wb_font.worksheets[0]
 
-    fila_header = None
-    for i, row in enumerate(ws.iter_rows(max_row=20, values_only=True), start=1):
-        if row[0] is not None and str(row[0]).strip().lower().startswith('referencia'):
-            fila_header = i
-            break
+    fila_header = buscar_fila_encabezado(ws)
     if fila_header is None:
-        sys.exit(f'{archivo}: no encontre la fila de encabezado Referencia')
-    if not fila_header:
-        sys.exit('no encontre la fila de encabezado Referencia')
+        sys.exit(f'{archivo}: no encontre la fila de encabezado Referencia/Ref')
 
     filas = []
     vistos = set()
@@ -109,8 +103,8 @@ def cargar(archivo, rama):
         # REGLA GENERAL (reglas.md, decision usuario 2026-12-15): basta UNA de las dos
         # columnas (CUIL o Docente Designado) con dato para que el curso este OCUPADO;
         # incluye marcas informativas como 'POSIBLE CIERRE' / 'NO CORRESPONDE'.
-        col = ws_font.cell(row=fila_i, column=1).font.color
-        es_roja = es_color_rojo(col.rgb if col and col.type == 'rgb' else None)
+        col = ws_font.cell(row=fila_i, column=1)
+        es_roja = es_celda_roja(col)
         if es_roja:
             estado = 'Cubierta (roja)'
         elif 'cierre de curso' in docente.lower():

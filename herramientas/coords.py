@@ -20,6 +20,8 @@ import re
 import subprocess
 import sys
 
+from origen import buscar_fila_encabezado
+
 ARCHIVO_COORDS = os.path.join('entradas', 'escuelas_coords.json')
 
 # domicilio de respaldo (dato aportado por el usuario 2026-12-17); la FUENTE es el campo
@@ -171,13 +173,9 @@ def escuelas_del_origen(archivo):
     wb = openpyxl.load_workbook(archivo)
     ws = wb.worksheets[0]
     assert ws is not None
-    fila_header = None
-    for i, row in enumerate(ws.iter_rows(max_row=20, values_only=True), start=1):
-        if row[0] is not None and str(row[0]).strip().lower().startswith('referencia'):
-            fila_header = i
-            break
+    fila_header = buscar_fila_encabezado(ws)
     if fila_header is None:
-        sys.exit(f'{archivo}: no encontre la fila de encabezado Referencia')
+        sys.exit(f'{archivo}: no encontre la fila de encabezado Referencia/Ref')
     hdr = ws[fila_header]
     assert hdr is not None
     col_esc = next((c.column - 1 for c in hdr if c.value is not None and str(c.value).strip().lower().startswith('escuela')), None)

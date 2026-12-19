@@ -20,13 +20,15 @@ import sys
 import time
 
 import openpyxl
+from causas import CAUSA_BANDA, CAUSA_ILEGIBLE, CAUSA_OCUPADO
 from coords import banda_efectiva as banda_efectiva_de
 from coords import cargar as cargar_coords
 from coords import traslado_txt
 from coords import zona_ancla as zona_ancla_de
 from correcciones import CORRECCIONES
-from horarios import DIAS_COD, es_color_rojo, f, hm_celdas, leer_franjas_ocupadas
+from horarios import DIAS_COD, f, hm_celdas, leer_franjas_ocupadas, rango_valido
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from origen import buscar_fila_encabezado, cargar_libro_doble, es_celda_roja
 
 # convencion del proyecto: comentarios y salidas en espanol
 
@@ -174,10 +176,6 @@ if os.path.exists(CONSOLIDADO) and _ORIGENES_WEB:
               'regenerar con: python herramientas/consolidar.py')
 DIAS_BASE = DIAS_COD   # unica tabla de dias del proyecto (horarios.py); indexing por numero de dia
 
-def hm(s):
-    """Compatibilidad: un unico rango."""
-    return hm_celdas(s)[0]
-
 def compat(x, y):
     r1, e1, s1 = x
     r2, e2, s2 = y
@@ -241,8 +239,7 @@ def cargar_origen(archivo):
     """Parsea el origen UNA vez para todas las asignaturas del lote. Cada fila con PID queda en
     'parsed' con su causa de caida en P0 (None si pasa a P2); el filtro por asignatura se hace
     despues, por lo que el costo de parseo no se multiplica por la cantidad de codigos."""
-    wb_val = openpyxl.load_workbook(archivo, data_only=True)   # crudo tal como llega (definitivo)
-    wb_font = openpyxl.load_workbook(archivo)                 # para detectar vacantes en ROJO
+    wb_val, wb_font = cargar_libro_doble(archivo)   # crudo tal como llega + formatos para el ROJO
     ws = wb_val.worksheets[0]
     # nombre del documento publicado: la celda A1 trae 'Vacantes Destino Definitivo <ANIO>' (el nombre
     # completo de Google, p.ej. '5️⃣ Secundaria - Vacantes...', no llega en la export). Del ANIO sale el
@@ -254,14 +251,9 @@ def cargar_origen(archivo):
         anio2 = _mf.group(1) if _mf else time.strftime('%y')
     ws_font = wb_font.worksheets[0]
 
-    # localizar fila de encabezado (col A = 'Referencia' formato largo, o 'Ref' formato corto)
-    # y derivar de ahi las columnas reales: los origenes varian (Secundaria: PID en F, dias L-P;
-    # c3z: PID en D, dias L-S), asi que nada se asume por posicion fija
-    fila_header = None
-    for i, row in enumerate(ws.iter_rows(max_row=20, values_only=True), start=1):
-        if row[0] is not None and str(row[0]).strip().lower().startswith(('referencia', 'ref')):
-            fila_header = i
-            break
+    # localizar fila de encabezado y derivar de ahi las columnas reales: los origenes varian
+    # (Secundaria: PID en F, dias L-P; c3z: PID en D, dias L-S), nada se asume por posicion fija
+    fila_header = buscar_fila_encabezado(ws)
     assert fila_header, 'no encontre la fila de encabezado Referencia/Ref'
     _hdr = [str(v or '').strip().lower() for v in next(ws.iter_rows(min_row=fila_header, max_row=fila_header, values_only=True))]
     _DIAS_NOMBRE = {'lunes': 'LUN', 'martes': 'MAR', 'miercoles': 'MIE', 'miércoles': 'MIE',
@@ -307,7 +299,7 @@ def cargar_origen(archivo):
             if re.search(r'\d', str(c)):
                 try:
                     for a, b in hm_celdas(c):
-                        if a >= b or a < 300 or b > 1400 or b - a > 300:
+                        if not rango_valido(a, b):
                             dudosos.append((r[0], pid_cod, dias[d], str(c), (a, b)))
                             ilegible = True
                         else:
@@ -337,8 +329,7 @@ def cargar_origen(archivo):
             # vacante cubierta en ROJO (marca del operador); usa la fila fisica real de esta fila de
             # datos (antes se calculaba por posicion relativa y derivaba si el origen tiene filas sin PID)
             c_ref = ws_font.cell(row=fila_i, column=1)
-            col = c_ref.font.color
-            es_roja = col is not None and col.type == 'rgb' and es_color_rojo(col.rgb)
+            es_roja = es_celda_roja(c_ref)
             if es_roja:
                 causa = 'vacante cubierta (roja)'
             else:
@@ -426,7 +417,7 @@ def procesar(code, D, archivo):
     datos_coords = cargar_coords()   # una lectura por asignatura (bandas y zonas de ancla)
     for ref, esc, _turno, ses in rows:
         if ref in marcados_ilegibles:
-            caen2.append((ref, esc, 'horario ilegible (excluido por seguridad, revisar dato)'))
+            caen2.append((ref, esc, CAUSA_ILEGIBLE))
             continue
         p_row = next(p for p in parsed if p['ref'] == ref)
         if p_row['ocupado']:
@@ -435,7 +426,7 @@ def procesar(code, D, archivo):
             # 'POSIBLE CIERRE' ahora tambien ocupa)
             motivo = ' y '.join(x for x in ('Docente Designado', 'CUIL')
                                                         if (x == 'CUIL' and p_row['cuil']) or (x == 'Docente Designado' and p_row['docente']))
-            caen2.append((ref, esc, f'curso ocupado ({motivo} con dato)'))
+            caen2.append((ref, esc, f'{CAUSA_OCUPADO}{motivo} con dato)'))
         elif _GRUPO_DE.get(esc, esc) in _SEDE_ANCLA:
             # ancla o hermano de edificio de un ancla (regla de sede): sin exclusion por banda
             p2.append((ref, esc, ses))
@@ -445,7 +436,7 @@ def procesar(code, D, archivo):
                 p2.append((ref, esc, ses))
                 print(f'  {ref}@{esc} rehabilitada via ancla {rehab}')   # S6: nunca silencioso
             else:
-                caen2.append((ref, esc, 'escuela banda efectiva ROJO/ROJO+ sin rehabilitacion via ancla (piloto)'))
+                caen2.append((ref, esc, CAUSA_BANDA))
         else:
             p2.append((ref, esc, ses))
     print(f'P2: quedan {len(p2)} (caen {len(caen2)})')
@@ -499,7 +490,7 @@ def procesar(code, D, archivo):
             print(f'aviso: la marca de {ref} ({marca!r}) se pierde porque el curso ya no es elegible')
     print(f"consulta en vivo: {VIVO} ({len(p3)} elegibles, {len(tomados)} marcados como tomados)")
 
-    def generar_catalogo(items, tomados_set, sufijo):
+    def generar_catalogo(items, sufijo):
         """Genera las filas de combinaciones para un universo dado; sufijo='' para el completo
         (el markdown ya no se genera: decision usuario 2026-12-15, el _vivo.xlsx contiene todo)."""
         grupos = []
@@ -543,7 +534,7 @@ def procesar(code, D, archivo):
         print(f'salidas {sufijo or "completo"}: {len(grupos)} grupos', por_t)
         return grupos, R
 
-    grupos_base, R_base = generar_catalogo(p3, set(), '')
+    grupos_base, R_base = generar_catalogo(p3, '')
 
     def generar_vivo():
         """Planilla de consulta en vivo: cursos (con marca) + combinaciones con columna de estado."""
