@@ -21,6 +21,7 @@ Trabajo por etapas en rama `optimizaciones-proceso`, con confirmación del usuar
 
 - Etapa 1 — Fuente única: T11 (H1/H8) mapeo encabezado→columnas unificado en origen.py (norm_encabezado, cols_dias_hdr con salvage de orden, col_hdr); pipeline y consolidar consumen los helpers compartidos. T12 (H2) política de aplicación de correcciones como única función correcciones.aplicar_correcciones; pipeline y consolidar consultan la decisión aplicar/ignorar en un solo lugar. [LISTA: diferencial 0 celdas en consolidado y en vivo NTI; prueba_regla_ocupacion verde]
 - Etapa 2 — Docs (pendiente): H5/H6 actualizar reglas.md (orden P2 real, EXCL congelado, ubicación de FR y CORRECCIONES).
+- Etapa 2 — Docs: T13 (H5/H6) reglas.md sincronizado con el código: EXCL marcado como congelado/comentario con advertencia de no re-agregar; orden real del filtro P2 (ilegible → ocupado → sede-ancla → banda ROJO/ROJO+ con rehabilitación vía ancla); FR fuente única horarios_ocupados.md via horarios.py; CORRECCIONES fuente única correcciones.py con política aplicar_correcciones. [LISTA: sin cambios de código; verificación de lectura contra pipeline_asignatura.py:437-456 y :69-77]
 - Etapa 3 — Rendimiento (pendiente): H3 hoist de coords + memo por escuela; H4 main() en pipeline, eliminar duplicación de elegibles en coords.py.
 - Etapa 4 — Menores (pendiente): H7 predicado ocupado/cierre importable; H9 convención de rutas; H10 orígenes vigentes únicos; H11-H15.
 
@@ -42,3 +43,4 @@ Trabajo por etapas en rama `optimizaciones-proceso`, con confirmación del usuar
 
 - L4: "ok, inicie la primer etapa" — confirmación de la Etapa 1 de la ronda 3 (H1/H8 fuente única de mapeo de encabezados y días; H2 política de correcciones como función única). Verificado: consolidar y pipeline NTI contra línea base con 0 celdas de diferencia; prueba_regla_ocupacion.py verde.
 - L5: corte de slice de la ronda 3 Etapa 1: commit `cb4916f` lleva la rama a ~804 líneas cambiadas desde origin/main (nuevo slice). Entrega (push/PR/merge): decisión del usuario.
+- L6: "si" — confirmación de la Etapa 2 (docs). reglas.md actualizado en 4 puntos (H5/H6); commit incluido en Etapa 2.

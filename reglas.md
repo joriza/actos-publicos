@@ -119,8 +119,8 @@ Regla de factibilidad (confirmada):
     - **Matices del usuario (2026-12-17, caso 5790 @ MS0007)**: escuela "lejana pero no tanto"; se justifica porque es UN solo viaje semanal que cubre 2 cursos. NO se justificaría si la escuela estuviera más lejos, o si la cursada durara menos de 3 horas sin tiempos muertos. Variables en juego: distancia (moderada), frecuencia de viajes (baja, por acumulación de cursos en el mismo viaje) y duración/bloque de la permanencia. Cualquier modelo futuro de justificación de viaje debe considerar esas tres.
 7. Horarios ocupados: ver sección propia arriba — REGLA GENERAL para todas las asignaturas; el usuario los ajustará según cambien sus compromisos.
     - **Regla permanente (2026-12-15):** `horarios_ocupados.md` SOLO se modifica por orden directa del usuario. Los CUIL cargados en la web son evidencia de ocupación de cursos, nunca fuente de horarios ocupados del docente. Si se detecta el CUIL del usuario (20217355827) en cursos que el usuario no informó, NO actualizar horarios ocupados: informarlo de inmediato como dato importante (integridad de datos: sus datos primero). La coincidencia de prefijo/dígito verificador al enmascarar CUILs no es prueba de identidad — verificar el valor completo.
-7. Escuelas lejanas: se acumulan a medida que el usuario las detecta — REGLA GENERAL acumulativa, 33 escuelas MS/MT (DM0461 fue readmitida el 2026-12-15 y confirmada fuera de exclusiones el 2026-12-17):
-   - **La lista vigente es la del codigo**: constante `EXCL` en `herramientas/pipeline_asignatura.py`. Esta lista en el doc es informativa y puede quedar atras — ante discrepancia, manda el codigo.
+7. Escuelas lejanas — **LISTA MANUAL CONGELADA (piloto de ponderacion ACTIVADO 2026-12-18)**: ya no rige la exclusion acumulativa por lista; la exclusion vigente es por **banda efectiva ROJO/ROJO+** (distancia al domicilio, con rehabilitacion via ancla; ver seccion "Ponderacion de escuelas" del README). La constante `EXCL` sigue en `herramientas/pipeline_asignatura.py` CONGELADA COMO COMENTARIO (lineas ~69-77), solo referencia documental: NO re-agregar exclusiones desde esta lista.
+   - La lista de abajo queda como referencia historica y puede quedar atras — ante discrepancia, manda el codigo y el piloto de bandas.
    - Lista completa: MS0002, MS0008, MS0015, MS0023, MS0027, MS0028, MS0029, MS0031, MS0032, MS0033, MS0036, MS0038, MS0040, MS0043, MS0047, MS0050, MS0053, MS0054, MS0056, MS0058, MS0059, MS0062, MS0064, MS0065, MS0071, MS0072, MS0073, MS0077, MS0080, MS0081, MS0082, MS0083, MS0084 (agregadas por el usuario: MS0027, MS0050, MS0032, MS0081). **DM0461 y MS0007 NO están excluidas** (usuario 2026-12-17: quitadas de las excluidas por distancia; DM0461 ya habia sido readmitida el 2026-12-15). MS0007 participa en TODOS los turnos (la restriccion solo-diurna quedo sin efecto).
   - **MS0007 y DM0461 son el mismo establecimiento físico** (Curupaytí 714, Merlo — confirmado por el usuario 2026-12-17): para traslados cuentan como MISMA sede (empalme en el borde viable, gap 0); registadas en MISMO_EDIFICIO del pipeline y con coordenadas compartidas en escuelas_coords.json. **POLÍTICA (2026-12-17): mientras el usuario tenga cursos tomados en esa escuela, SIN ningún tipo de exclusión** (ni distancia, ni turno, ni comodines); si el viaje se justifica lo valora el usuario — un empalme con cero tiempos muertos lo justificaría aún más. No re-agregar exclusiones sin orden directa.
 
@@ -131,7 +131,7 @@ Regla de factibilidad (confirmada):
   Cierre de curso / Horario ilegible / Sin horario), orden por Referencia creciente sin ids
   repetidos (hoy Secundaria 3100-5999 y Adultos 9000-9317, sin colisiones).
 - Uso: verificación manual puntual del usuario, no insumo del pipeline.
-- Las CORRECCIONES de dato se mantienen sincronizadas con pipeline_asignatura.py.
+- Las CORRECCIONES de dato son FUENTE UNICA en `herramientas/correcciones.py` (desde 2026-12-19, decision B1); tanto el pipeline como consolidar importan de ahi. La politica de aplicacion tambien es unica: `correcciones.aplicar_correcciones` (ronda 3, 2026-12-19) — solo repara dias ilegibles o sin dato; si el dia tiene sesion legible manda la planilla y la correccion se avisa ignorada.
 - **Regla de exclusividad de ramas**: al evaluar una asignatura (PID) que existe en más de una
   rama (hoy: CCS), el usuario debe indicar PARA CUÁL rama evalúa, porque son excluyentes: una
   misma asignatura de otra rama se realiza otro día por separado. Nunca mezclar vacantes de
@@ -172,8 +172,9 @@ Regla de factibilidad (confirmada):
   ultima version por origen; la version web es la fuente de verdad.
 
 - **Franjas ocupadas y escuelas excluyentes: un solo docente (2026-12-15)**: el análisis modela HOY
-  UN único postulante; `FR` (franjas ocupadas con ubicación, en `pipeline_asignatura.py` y
-  `correcciones.py`) corresponde a SUS otros cargos y es la única franja vigente. Verificado en la
+  UN único postulante; `FR` (franjas ocupadas con ubicación) es la única franja vigente y su
+  FUENTE UNICA es `horarios_ocupados.md`, parseada por `horarios.leer_franjas_ocupadas` (desde
+  2026-12-15 ya no vive en pipeline_asignatura.py ni correcciones.py). Verificado en la
   primera corrida de la rama Técnica (FQA): las 10 caídas en P3 por franjas son correctas. Queda
   anotado como posibilidad futura manejar VARIOS docentes (múltiples juegos de franjas ocupadas y
   escuelas excluyentes por docente); hoy no hay mecanismo para eso.
@@ -183,8 +184,11 @@ Regla de factibilidad (confirmada):
   (cae en P2 como `curso ocupado (Docente Designado y/o CUIL con dato)`). Regla permanente, sin
   excepciones: `POSIBLE CIERRE` en Docente Designado TAMBIÉN ocupa (se eliminó la regla del
   comodín 0465 el mismo día). `Cierre de curso` sigue cayendo en P0 con causa visible, y la
-  vacante cubierta en ROJO también ocupa. Orden de reglas en P2: ilegible → ocupado → EXCL →
-  MS0007. Auditoría 3 ramas (2026-12-15): filas con solo una de las dos celdas existen
+  vacante cubierta en ROJO también ocupa. Orden de reglas en P2 (vigente, ronda 3 corregido
+  2026-12-19): ilegible → ocupado → sede-ancla (ancla o hermano de edificio de un ancla: sin
+  exclusion por banda) → banda efectiva ROJO/ROJO+ (con rehabilitación vía ancla, avisada en
+  stdout) → pasa. MS0007 no tiene restricción de turno (rige en todos los turnos); `EXCL` no
+  interviene (congelado como comentario, ver punto 7). Auditoría 3 ramas (2026-12-15): filas con solo una de las dos celdas existen
   (Secundaria 4, Adultos 36, Técnica 1) — todas ocupan con esta regla. Impacto C3Z:
   elegibles 11 → 4 (9026, 9027, 9045, 9046).
   **Salvaguarda de orden de días**: `cargar_origen` verifica que los días del origen estén en
