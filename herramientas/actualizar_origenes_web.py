@@ -7,6 +7,8 @@ o la validacion fallan, el archivo local bueno NO se toca (proteccion de la fuen
 verdad local) y el proceso termina con codigo de salida != 0.
 Uso: python herramientas/actualizar_origenes_web.py [Secundaria Adultos Tecnica]  (sin args: todas)
 """
+import datetime
+import glob
 import io
 import os
 import shutil
@@ -54,7 +56,10 @@ niveles = sys.argv[1:] or list(ENLACES)
 for nivel in niveles:
     if nivel not in ENLACES:
         sys.exit(f'nivel desconocido: {nivel} (validos: {", ".join(ENLACES)})')
-    destino = f'entradas/DD-{nivel}-Google-2026.xlsx'
+    # destino: si ya existe una copia local DD-<nivel>-Google-<anio>.xlsx se usa ESE nombre
+    # (el traspaso de año es solo renombrar/crear el archivo); si no, el año en curso
+    previos = sorted(glob.glob(f'entradas/DD-{nivel}-Google-20??*.xlsx'))
+    destino = previos[-1] if previos else f'entradas/DD-{nivel}-Google-{datetime.date.today().year}.xlsx'
     tmp = destino + '.tmp'
     url = f'{ENLACES[nivel]}/export?format=xlsx&gid=0'
     r = subprocess.run(['curl', '-sL', url, '-o', tmp])

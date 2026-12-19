@@ -8,7 +8,8 @@ import os
 import re
 from pathlib import Path
 
-DIAS_FR = {'LUN': 0, 'MAR': 1, 'MIE': 2, 'JUE': 3, 'VIE': 4, 'SAB': 5}
+DIAS_COD = ['LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB']   # unica tabla de dias del proyecto
+DIAS_FR = {d: i for i, d in enumerate(DIAS_COD)}        # LUN=0..SAB=5
 
 
 def es_color_rojo(rgb):

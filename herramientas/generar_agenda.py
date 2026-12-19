@@ -15,18 +15,14 @@ import sys
 
 import openpyxl
 from coords import haversine_km, traslado_min
-from horarios import leer_franjas_ocupadas
+from horarios import DIAS_COD, f, leer_franjas_ocupadas
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 RAIZ = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 INI = 7 * 60
 FIN = 23 * 60
-DIAS = ['LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB']
-
-
-def f(m):
-    return f'{m // 60}:{m % 60:02d}'
+DIAS = DIAS_COD   # unica tabla de dias del proyecto (horarios.py)
 
 
 def main():

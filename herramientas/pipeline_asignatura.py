@@ -25,7 +25,7 @@ from coords import cargar as cargar_coords
 from coords import traslado_txt
 from coords import zona_ancla as zona_ancla_de
 from correcciones import CORRECCIONES
-from horarios import es_color_rojo, f, hm_celdas, leer_franjas_ocupadas
+from horarios import DIAS_COD, es_color_rojo, f, hm_celdas, leer_franjas_ocupadas
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
 # convencion del proyecto: comentarios y salidas en espanol
@@ -37,7 +37,7 @@ ARCHIVO = sys.argv[2] if len(sys.argv) > 2 else 'entradas/DD-Secundaria-Google-2
 # tag de salida: 'secundaria' para el origen historico; para otro origen se deriva del nombre
 # del archivo (entradas/DD-Adultos-2026.xlsx -> 'adultos'). Acepta rutas con directorio.
 # reinician al cambiar de archivo origen; las generales (franjas, exclusiones acumulativas) siguen aplicando.
-TAG_BASE = 'secundaria' if os.path.basename(ARCHIVO) == 'DD-Secundaria-2026.xlsx' else re.sub(r'^DD-|-2026(_simu)?\.xlsx$', '', os.path.basename(ARCHIVO)).lower()
+TAG_BASE = 'secundaria' if os.path.basename(ARCHIVO) == 'DD-Secundaria-2026.xlsx' else re.sub(r'^DD-|-(20\d{2})(_simu)?\.xlsx$', '', os.path.basename(ARCHIVO)).lower()
 # validacion temprana: un argumento fuera del formato esperado (con directorio, otro sufijo o
 # mayusculas) produciria un tag invalido y fallaria a mitad de corrida, con salidas parciales
 if not re.fullmatch(r'[a-z0-9_-]+', TAG_BASE):
@@ -172,7 +172,7 @@ if os.path.exists(CONSOLIDADO) and _ORIGENES_WEB:
     if _viejos:
         print(f'aviso: el consolidado (DD-consolidado-2026.xlsx) es mas viejo que {_viejos}; '
               'regenerar con: python herramientas/consolidar.py')
-DIAS_BASE = ['LUN','MAR','MIE','JUE','VIE','SAB']   # recortada segun los dias del origen
+DIAS_BASE = DIAS_COD   # unica tabla de dias del proyecto (horarios.py); indexing por numero de dia
 
 def hm(s):
     """Compatibilidad: un unico rango."""
@@ -248,7 +248,10 @@ def cargar_origen(archivo):
     # completo de Google, p.ej. '5️⃣ Secundaria - Vacantes...', no llega en la export). Del ANIO sale el
     # prefijo de salidas '27DD' (Destino Definitivo + 2 ultimos digitos del año); fallback 26.
     _m = re.search(r'20(\d{2})', str(ws['A1'].value or ''))
-    anio2 = _m.group(1) if _m else '26'
+    anio2 = _m.group(1) if _m else ''
+    if not anio2:                      # encabezado sin año visible: derivar del nombre del
+        _mf = re.search(r'20(\d{2})', ARCHIVO)   # archivo y, ultimo recurso, del año actual
+        anio2 = _mf.group(1) if _mf else time.strftime('%y')
     ws_font = wb_font.worksheets[0]
 
     # localizar fila de encabezado (col A = 'Referencia' formato largo, o 'Ref' formato corto)
@@ -544,6 +547,7 @@ def procesar(code, D, archivo):
 
     def generar_vivo():
         """Planilla de consulta en vivo: cursos (con marca) + combinaciones con columna de estado."""
+        datos_coords = cargar_coords()   # una sola lectura del JSON (antes: una por fila)
         wbv = openpyxl.Workbook()
         wsv = wbv.active
         assert wsv is not None
@@ -562,14 +566,14 @@ def procesar(code, D, archivo):
         wsv.append(['Tomado', 'Ref', 'Escuela', 'Sesiones', 'Días', 'Franjas', 'Dirección', 'Traslado', 'Banda'])
         primera_curso = 4                        # fila del primer curso (despues del resumen, la instruccion y el encabezado)
         ultima_curso = 3 + len(p3)
-        sin_traslado = sorted({e for _, e, _ in p3 if not traslado_txt(e)})
+        sin_traslado = sorted({e for _, e, _ in p3 if not traslado_txt(e, datos_coords)})
         if sin_traslado:
             print(f'ATENCION: escuelas de elegibles sin coordenadas (traslado vacio, aportar a mano): {", ".join(sin_traslado)}')
         for r, e, s in sorted(p3):
             ses_txt = ', '.join(f"{DIAS_BASE[d]} {f(a)}-{f(b)}" for d, a, b in s)
             dias_txt = ', '.join(DIAS_BASE[d] for d in sorted({d for d, _, _ in s}))
-            banda = banda_efectiva_de(e) or 'SIN DATO'
-            wsv.append([marcas_previas.get(r, ''), r, e, ses_txt, dias_txt, len(s), DIRS.get(r, ''), traslado_txt(e), banda])
+            banda = banda_efectiva_de(e, datos_coords) or 'SIN DATO'
+            wsv.append([marcas_previas.get(r, ''), r, e, ses_txt, dias_txt, len(s), DIRS.get(r, ''), traslado_txt(e, datos_coords), banda])
         wsv.append([])                           # fila en blanco separadora
         wsv.append([f'Combinaciones ({len(vivos)} grupos) — TOMADO = incluye al menos un curso marcado arriba'])
         wsv.append(['Estado', 'Grupo', 'Días', 'NP por día', 'Empalmes', 'NP semanal', 'Sesiones'])
@@ -603,8 +607,13 @@ def procesar(code, D, archivo):
 
     generar_vivo()
     if tomados:
-        restantes = [x for x in p3 if x[0] not in tomados]
-        generar_catalogo(restantes, tomados, '_disponible')
+        # decision 2026-12-19: el listado _disponible se deriva por filtrado de R_base
+        # (monotonia: quitar cursos nunca crea combinaciones nuevas); ya no se regenera
+        # el catalogo entero con el universo recortado
+        disp = [fila for fila in R_base if all(int(x) not in tomados for x in fila[0].split('+'))]
+        tams_d = [fila[0].count('+') + 1 for fila in disp]
+        por_t_d = [(n, tams_d.count(n)) for n in range(1, (max(tams_d) if tams_d else 0) + 1)]
+        print(f'salidas _disponible: {len(disp)} grupos', por_t_d)
     # respaldo local (decision usuario 2026-12-15): en cada ejecucion queda en entradas/ una copia
     # COMPLETA del origen usado (todas las columnas y formatos: copia a nivel de archivo), como
     # respaldo de la ultima ejecucion por origen; la version web es la fuente de verdad
