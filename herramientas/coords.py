@@ -22,8 +22,10 @@ import sys
 
 ARCHIVO_COORDS = os.path.join('entradas', 'escuelas_coords.json')
 
-# domicilio: lat/lng del enlace de maps aportado por el usuario
-DOMICILIO = (-34.7034304, -58.7184234)
+# domicilio de respaldo (dato aportado por el usuario 2026-12-17); la FUENTE es el campo
+# 'domicilio' del JSON (ver domicilio()): si el usuario cambia de domicilio editando el JSON,
+# el calculo lo sigue sin tocar codigo. Se usa solo si el JSON no trae el campo o es invalido.
+DOMICILIO_RESPALDO = (-34.7034304, -58.7184234)
 
 # supuesto de traslado (calibrable): velocidad media + demora base + recargo de trafico urbano
 KM_POR_HORA = 40.0
@@ -34,11 +36,27 @@ UA = {'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36'}
 
 
 def cargar():
-    """Lee el JSON de coordenadas (crea el inicial si no existe)."""
+    """Lee el JSON de coordenadas (crea el inicial si no existe). Un JSON corrupto o
+    ilegible no corta el analisis: respaldo en la constante con aviso en pantalla."""
     if os.path.exists(ARCHIVO_COORDS):
-        with open(ARCHIVO_COORDS, encoding='utf-8') as fh:
-            return json.load(fh)
-    return {'domicilio': {'lat': DOMICILIO[0], 'lng': DOMICILIO[1], 'nombre': 'Domicilio docente'}, 'escuelas': {}}
+        try:
+            with open(ARCHIVO_COORDS, encoding='utf-8') as fh:
+                return json.load(fh)
+        except (OSError, ValueError) as e:
+            print(f'aviso: {ARCHIVO_COORDS} no se pudo leer ({e}); se usa el domicilio de respaldo y escuelas sin coords')
+            return {'escuelas': {}}
+    return {'domicilio': {'lat': DOMICILIO_RESPALDO[0], 'lng': DOMICILIO_RESPALDO[1], 'nombre': 'Domicilio docente'}, 'escuelas': {}}
+
+
+def domicilio(datos=None):
+    """Domicilio del docente como (lat, lng). Fuente: campo 'domicilio' del JSON (editable
+    por el usuario sin tocar codigo); respaldo en la constante si falta o es invalido."""
+    datos = datos or cargar()
+    dom = datos.get('domicilio') or {}
+    try:
+        return (float(dom['lat']), float(dom['lng']))
+    except (KeyError, TypeError, ValueError):
+        return DOMICILIO_RESPALDO
 
 
 def guardar(datos):
@@ -68,7 +86,8 @@ def traslado_txt(esc, datos=None):
     c = datos['escuelas'].get(esc)
     if not c:
         return ''
-    km = haversine_km(DOMICILIO[0], DOMICILIO[1], c['lat'], c['lng'])
+    lat0, lng0 = domicilio(datos)
+    km = haversine_km(lat0, lng0, c['lat'], c['lng'])
     return f"{traslado_min(km)}' ({km:.1f} km)"
 
 
@@ -99,7 +118,8 @@ def banda_efectiva(esc, datos=None):
     c = datos['escuelas'].get(esc)
     if not c:
         return None
-    km = haversine_km(DOMICILIO[0], DOMICILIO[1], c['lat'], c['lng'])
+    lat0, lng0 = domicilio(datos)
+    km = haversine_km(lat0, lng0, c['lat'], c['lng'])
     return c.get('banda_efectiva', banda_base(km))
 
 

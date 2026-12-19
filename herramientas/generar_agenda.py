@@ -161,7 +161,7 @@ def main():
         c.fill = fill
     fila3 = 5
     sin_coords = []
-    lat0, lng0 = _coords.DOMICILIO
+    lat0, lng0 = _coords.domicilio(datos)
     for e in sorted(dias_por_esc):
         c1 = ws3.cell(row=fila3, column=1, value=e)
         c2 = ws3.cell(row=fila3, column=2, value=', '.join(sorted(dias_por_esc[e], key=DIAS.index)))
