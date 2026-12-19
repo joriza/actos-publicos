@@ -126,8 +126,12 @@ de elegibles sin coordenadas).
 
 `herramientas/generar_agenda.py` regenera `horarios_ocupados.xlsx` (STANDARD confirmado:
 tres hojas — `Agenda`, `Cuadro` y `Distancias`, esta última derivada automáticamente de
-`horarios_ocupados.md` + `escuelas_coords.json`). Con el Excel cerrado:
+`horarios_ocupados.md` + `escuelas_coords.json`). Desde 2026-12-19 el pipeline la regenera
+automáticamente cuando el `.md` es más nuevo; a mano (con el Excel cerrado):
 `python -X utf8 herramientas/generar_agenda.py [PASO]`.
+
+El pipeline además **avisa si el consolidado quedó viejo** (más antiguo que alguna planilla
+Google local); regenerar con `python -X utf8 herramientas/consolidar.py`.
 
 **Limpieza automática del crudo**: salta las filas de notas del encabezado; excluye con causa
 visible las **vacantes en ROJO** (cubiertas, marca del operador), las filas con **"Cierre de
@@ -148,8 +152,8 @@ tolera los formatos que deja cada operador de carga (`hs` pegado, coma/punto dec
 | `horarios_ocupados.md` | **Fuente única** de los bloques ocupados (día, horario, escuela) |
 | `entradas/escuelas_coords.json` | **Fuente única de coordenadas** (domicilio + escuelas; lat/lng por código, `modo: auto` desde enlaces goo.gl o `modo: usuario` aportadas a mano) |
 | `ejemplo_formato_cuadro.md` | Plantilla del formato de tabla |
-| `especificacion_listado_pares_sin_mier_jue.md` | Especificación C3Z (S1-S22) |
-| `especificacion_nti_combinaciones_seleccion.md` | Especificación NTI con selección (S1-S25) |
+| `especificacion_pares_c3z_sin_mier_jue.md` | Especificación C3Z (S1-S22) |
+| `especificacion_nti_con_reglas_generales.md` | Especificación NTI con selección (S1-S25) |
 
 ### `entradas/` (datos de entrada — no modificar)
 

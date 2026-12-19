@@ -10,6 +10,7 @@ del lote genera sus salidas con esos datos. Frescura: si el origen es una planil
 automaticamente (herramientas/actualizar_origenes_web.py) antes de procesar; FORZAR_WEB=1
 fuerza la re-descarga. La web es la fuente de verdad; el local fresco es la via rapida.
 """
+import glob
 import itertools
 import os
 import re
@@ -151,8 +152,26 @@ ANCLAS = sorted({fe for franjas in FR.values() for _fa, _fb, fe in franjas} - CU
 _SEDE_ANCLA = {_GRUPO_DE.get(a, a) for a in ANCLAS}
 AGENDA = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'horarios_ocupados.xlsx')
 if os.path.exists(AGENDA) and os.path.getmtime(AGENDA) < os.path.getmtime(_RUTA_FRANJAS):
-    print('AVISO: horarios_ocupados.xlsx esta desactualizado (mas viejo que horarios_ocupados.md);'
-          ' regenerar con: python herramientas/generar_agenda.py')
+    if os.environ.get('AGENDA_AUTO') == '0':   # tests: sin efectos sobre archivos de produccion
+        print('aviso: horarios_ocupados.xlsx desactualizado (AGENDA_AUTO=0, no se regenera)')
+    else:
+        # decision usuario 2026-12-19: regeneracion automatica (antes solo avisaba)
+        print('horarios_ocupados.md es mas nuevo que la agenda: regenero horarios_ocupados.xlsx...')
+        r = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__) or '.', 'generar_agenda.py')])
+        if r.returncode != 0:
+            print(f'aviso: la agenda no se pudo regenerar (¿Excel abierto con el archivo? exit {r.returncode}); '
+                  'correla a mano con: python herramientas/generar_agenda.py')
+
+# frescura del consolidado (decision usuario 2026-12-19): como el consolidado es regeneracion
+# manual, el pipeline avisa si quedo viejo respecto de las planillas Google locales
+CONSOLIDADO = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'entradas', 'DD-consolidado-2026.xlsx')
+_ORIGENES_WEB = sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'entradas', 'DD-*-Google-*.xlsx')))
+if os.path.exists(CONSOLIDADO) and _ORIGENES_WEB:
+    _viejos = [os.path.basename(f) for f in _ORIGENES_WEB
+               if os.path.getmtime(CONSOLIDADO) < os.path.getmtime(f)]
+    if _viejos:
+        print(f'aviso: el consolidado (DD-consolidado-2026.xlsx) es mas viejo que {_viejos}; '
+              'regenerar con: python herramientas/consolidar.py')
 DIAS_BASE = ['LUN','MAR','MIE','JUE','VIE','SAB']   # recortada segun los dias del origen
 
 def hm(s):

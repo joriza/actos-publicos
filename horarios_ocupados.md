@@ -10,8 +10,8 @@ hardcodeada. Solo se actualiza por orden directa del usuario (regla permanente e
 **Agenda en Excel (STANDARD)**: `horarios_ocupados.xlsx` (raíz del proyecto) — grilla de 30 min,
 bloques fusionados en una sola celda centrada, columnas LUN–VIE al doble de ancho. Se genera desde
 esta tabla con `python herramientas/generar_agenda.py` (paso opcional distinto de 30 → sufijo
-`_<paso>min.xlsx`). **Regenerar SIEMPRE después de modificar este archivo** — el pipeline avisa
-si la agenda quedó vieja.
+`_<paso>min.xlsx`). Desde 2026-12-19 el pipeline la **regenera automáticamente** cuando este archivo
+es más nuevo que la agenda (a mano solo si el Excel está abierto y bloquea el archivo).
 
 | Día | Horario | Escuela |
 |---|---|---|

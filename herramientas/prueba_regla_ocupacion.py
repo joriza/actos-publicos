@@ -34,9 +34,10 @@ except OSError as e:
 def correr(code, archivo, env=None):
     """Corre el pipeline capturando stdout y los locals de retorno de procesar/cargar_origen.
     El pipeline corre con cwd=TMP: sus salidas (salidas/_vivo, respaldos) caen en el temporal."""
-    viejos = {k: os.environ.get(k) for k in ('EXCL_CURSOS_SIM', 'EDAD_MAX_HORAS')}
+    viejos = {k: os.environ.get(k) for k in ('EXCL_CURSOS_SIM', 'EDAD_MAX_HORAS', 'AGENDA_AUTO')}
     os.environ.pop('EXCL_CURSOS_SIM', None)
     os.environ['EDAD_MAX_HORAS'] = '999999'   # cache siempre fresca: el test nunca toca la red
+    os.environ['AGENDA_AUTO'] = '0'           # el test no regenera la agenda de produccion
     os.environ.update(env or {})
     copia = os.path.join('entradas', os.path.basename(archivo)).replace('\\', '/')
     shutil.copy2(os.path.join(RAIZ, archivo), os.path.join(ENTRADAS_TMP, os.path.basename(archivo)))
