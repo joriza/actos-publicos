@@ -278,6 +278,87 @@ Reglas completas: seccion "Ponderacion de escuelas" de `reglas.md`; doc de imple
 - **Columna Banda** en el bloque de cursos de cada vivo (`*_comb_vivo.xlsx`).
 - **Pendiente**: via "dia rentable" (>=3 h en zona sin ancla operando) a nivel combinacion.
 
+## Notas técnicas (puntos no triviales del codigo)
+
+Decisiones de implementacion que no se deducen de leer el codigo por primera vez, documentadas
+para que queden constancia de los puntos técnicos aplicados (ronda 3, 2026-12-19).
+
+### Memoización de coordenadas (`coords.py`)
+
+La memoización (memoization) es guardar el resultado de un cálculo costoso la primera vez que
+se hace y reutilizarlo en las siguientes llamadas con la misma entrada, en lugar de recalcular.
+En `coords.py` aplica a tres funciones cuyo resultado NO cambia dentro de una corrida:
+
+- `cargar()`: memoizado por PROCESO (`_DATOS_CACHE`) — el JSON de coordenadas se lee y parsea
+  una vez por ejecución, no una por asignatura del lote. `guardar()` re-sincroniza el cache
+  (misma identidad de dict), así escribir el JSON no invalida nada innecesariamente.
+- `banda_efectiva(esc)`: memoizado por ESCUELA (`_BANDA_CACHE`) — el haversine contra el
+  domicilio se calcula una vez por escuela por corrida, no una por fila de curso.
+- `zona_ancla(esc, anclas, radio)`: memoizado por (escuela, anclas, radio) (`_ZONA_CACHE`) —
+  las distancias a cada ancla solo dependen de coordenadas, no de las sesiones del curso.
+
+El detalle fino es la **validación por identidad**: cada entrada del cache guarda la pareja
+`(dict_de_datos, resultado)` y se reutiliza solo si `hit[0] is datos` (mismo objeto en memoria).
+Si el JSON se re-carga (nuevo objeto), la identidad no coincide y se recalcula: nunca se
+devuelve un valor calculado contra coordenadas viejas. Trade-off: se gasta memoria para ahorrar
+tiempo; con cientos de escuelas y números flotantes, el canje es trivial.
+
+### Haversine y su rol en el piloto
+
+El haversine es la fórmula que calcula la distancia entre dos puntos de la Tierra por sus
+coordenadas (lat/lng), tratando la Tierra como esfera de radio ~6371 km: la distancia "en
+línea recta" sobre la superficie (ortodrómica), sin rutas ni calles. En el proyecto es
+`haversine_km` de `coords.py`.
+
+- **Para qué se usa**: clasificar la banda base de cada escuela (VERDE <3 km, ÁMBAR 3-5,
+  ROJO 5-7, ROJO+ >7 al domicilio) y las zonas de ancla (escuela a <=1550 m de un ancla).
+  "Un haversine por escuela" = un cálculo de distancia por escuela evaluada; con el memo,
+  una vez por escuela y corrida.
+- **Para qué NO se usa**: como tiempo de viaje real. La distancia por línea recta no es la
+  distancia por calle ni el tiempo de traslado: encima del haversine hay un modelo
+  (`traslado_min`: velocidad media + demora base + recargo de tráfico urbano), y la regla
+  general de factibilidad sigue siendo el gap de 30' uniforme con excepciones `CERCANIAS`
+  cargadas a mano. El haversine alcanza para decidir exclusión por banda; no para cronometrar
+  un viaje.
+
+### Pipeline import-seguro (`pipeline_asignatura.py`)
+
+Importar `pipeline_asignatura` NO lee argv, NO ejecuta subprocess y NO imprime: toda la
+configuración de ejecución (códigos, origen, tag, simulación) vive en `_configurar(argv)` y los
+efectos de arranque (regeneración de agenda, aviso de consolidado viejo) en
+`_avisar_agenda_y_consolidado()`, ambos invocados SOLO desde `main()`. Esto permite que otras
+herramientas (ej. `coords.py --verificar`) importen funciones del pipeline con sus propios
+argumentos. Contrato: si se agrega un efecto de arranque nuevo, va en esas funciones, no a
+nivel de módulo.
+
+### Generación de combinaciones: backtracking con poda y memo de compatibilidad
+
+El catálogo de combinaciones no enumera 2^n subconjuntos: `generar_catalogo` (ronda 2, C1)
+construye grupos por backtracking con poda (un curso incompatible con el grupo en construcción
+corta la rama entera) y memoiza la compatibilidad par a par (`compat`), que es la operación
+más repetida. La equivalencia contra la enumeración completa se verificó con salida idéntica
+(18 cursos sintéticos: 0.16s -> 0.00s).
+
+### Politica única de correcciones de dato
+
+La decisión de aplicar o ignorar una corrección vive en UNA función (`correcciones.aplicar_
+correcciones`): una corrección SOLO repara días ilegibles o sin dato; si el día tiene sesión
+legible, manda la planilla y la corrección se avisa ignorada en pantalla. El pipeline y el
+consolidado aplican el resultado cada uno a su estructura, pero NUNCA deciden por su cuenta.
+
+### Salvaguarda de orden canónico de días
+
+El origen se acepta solo con los días completos y en orden LUN..SAB (`origen.cols_dias_hdr`,
+compartida por pipeline y consolidar). El indexing por posición depende de ese orden: ante un
+origen futuro que salte o reordene un día, el pipeline corta con mensaje claro en vez de
+devolver salidas mal etiquetadas. Es fail-fast a propósito.
+
+### Entorno de ejecución
+
+- Python **3.11** (con `openpyxl` instalado): `C:/Users/USER/AppData/Local/Programs/Python/Python311/python.exe`.
+  El `python` default del PATH (3.14) NO tiene openpyxl.
+- Lint: `ruff` (convención de imports ordenados I001 activa).
+
 ## Pendientes generales
 
 - Traslados por par de sedes: parcialmente resuelto (coords cargadas; excepciones `CERCANIAS` con
