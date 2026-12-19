@@ -110,17 +110,28 @@ def hm_celdas(s):
     return sesiones
 
 
+def tiene_digitos(c):
+    """True si la celda cruda trae algun digito (guard previo al parseo de horario)."""
+    return bool(re.search(r'\d', str(c)))
+
+
+def rango_valido(a, b):
+    """Sesion dentro del rango razonable (REGLA DE DOMINIO, unica fuente del proyecto):
+    inicio antes del fin, entre las 05:00 (300) y las 23:20 (1400), duracion <= 5 hs (300')."""
+    return not (a >= b or a < 300 or b > 1400 or b - a > 300)
+
+
 def normalizar_dia(c):
     """Una celda cruda -> '18:30-19:05' / '18:30-19:05 + 20:00-20:40' / '' o None si ilegible."""
     if c is None or not str(c).strip():
         return ''
-    if not re.search(r'\d', str(c)):
+    if not tiene_digitos(c):
         return ''
     try:
         rangos = hm_celdas(c)
     except ValueError:
         return None
     for a, b in rangos:
-        if a >= b or a < 300 or b > 1400 or b - a > 300:
+        if not rango_valido(a, b):
             return None  # fuera de rango razonable: ilegible
     return ' + '.join(f'{f(a)}-{f(b)}' for a, b in rangos)
