@@ -41,3 +41,4 @@ Trabajo por etapas en rama `optimizaciones-proceso`, con confirmación del usuar
 ## Log (ronda 3)
 
 - L4: "ok, inicie la primer etapa" — confirmación de la Etapa 1 de la ronda 3 (H1/H8 fuente única de mapeo de encabezados y días; H2 política de correcciones como función única). Verificado: consolidar y pipeline NTI contra línea base con 0 celdas de diferencia; prueba_regla_ocupacion.py verde.
+- L5: corte de slice de la ronda 3 Etapa 1: commit `cb4916f` lleva la rama a ~804 líneas cambiadas desde origin/main (nuevo slice). Entrega (push/PR/merge): decisión del usuario.
