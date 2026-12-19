@@ -12,11 +12,12 @@ import glob
 import io
 import os
 import shutil
-import subprocess
 import sys
 
 import openpyxl
 from openpyxl.cell.cell import MergedCell
+
+import red
 
 # enlaces vigentes (mantener en reglas.md tambien)
 ENLACES = {
@@ -76,7 +77,7 @@ def principal(argv):
         destino = previos[-1] if previos else f'entradas/DD-{nivel}-Google-{datetime.date.today().year}.xlsx'
         tmp = destino + '.tmp'
         url = f'{ENLACES[nivel]}/export?format=xlsx&gid=0'
-        r = subprocess.run(['curl', '-sL', url, '-o', tmp])
+        r = red.curl(['-o', tmp, url])   # helper unico de red (ronda 4 E4); sin captura: salida en pantalla
         if r.returncode != 0:
             print(f'{nivel}: fallo la descarga (exit {r.returncode}); se conserva el archivo anterior')
             _borrar_tmp(tmp)

@@ -17,10 +17,10 @@ import json
 import math
 import os
 import re
-import subprocess
 import sys
 
-from origen import buscar_fila_encabezado, codigo_escuela
+import red
+from origen import buscar_fila_encabezado, codigo_escuela, col_hdr, norm_encabezado
 
 ARCHIVO_COORDS = os.path.join('entradas', 'escuelas_coords.json')
 
@@ -96,14 +96,26 @@ def traslado_min(km):
 
 def traslado_txt(esc, datos=None):
     """Texto para la columna Traslado del vivo: \"12' (8.3 km)\" desde el domicilio.
-    Devuelve '' si la escuela no tiene coordenadas (el pipeline avisa aparte)."""
+    Devuelve '' si la escuela no tiene coordenadas (el pipeline avisa aparte).
+    Memoizada por escuela con identidad de datos (ronda 4 E4, mismo criterio que
+    banda_efectiva/zona_ancla): el pipeline la invoca varias veces por escuela y el
+    haversine no cambia dentro de una corrida."""
     datos = datos or cargar()
+    hit = _TRASLADO_CACHE.get(esc)
+    if hit is not None and hit[0] is datos:
+        return hit[1]
     c = datos['escuelas'].get(esc)
     if not c:
-        return ''
-    lat0, lng0 = domicilio(datos)
-    km = haversine_km(lat0, lng0, c['lat'], c['lng'])
-    return f"{traslado_min(km)}' ({km:.1f} km)"
+        res = ''
+    else:
+        lat0, lng0 = domicilio(datos)
+        km = haversine_km(lat0, lng0, c['lat'], c['lng'])
+        res = f"{traslado_min(km)}' ({km:.1f} km)"
+    _TRASLADO_CACHE[esc] = (datos, res)
+    return res
+
+
+_TRASLADO_CACHE = {}
 
 
 # --- Piloto de ponderacion de escuelas (reglas.md PILOTO 2026-12-18, fuente unica DRY) ---
@@ -231,12 +243,10 @@ def zona_ancla(esc, anclas, datos=None, radio_m=RADIO_ANCLA_M):
 
 def resolver_enlace(url):
     """Sigue la redireccion de un enlace corto de maps y extrae lat/lng. None si falla."""
-    # mismo patron de red que actualizar_origenes_web.py: curl via subprocess (aprobado por linter)
-    # -sL sigue la redireccion de goo.gl; -w %\{url_effective\} devuelve la URL final con @lat,lng
+    # curl via red.curl: helper unico compartido con actualizar_origenes_web (ronda 4 E4)
+    # -sL (en red.curl) sigue la redireccion de goo.gl; -w %{url_effective} devuelve la URL final con @lat,lng
     try:
-        r = subprocess.run(['curl', '-sL', '--max-time', '20', '-o', os.devnull,
-                            '-w', '%{url_effective}', url],
-                           capture_output=True, text=True, timeout=30)
+        r = red.curl(['-o', os.devnull, '-w', '%{url_effective}', url], max_time=20, timeout=30)
         final = (r.stdout or '').strip()
         if r.returncode != 0:
             print(f'  aviso: no pude resolver {url}: curl rc={r.returncode}')
@@ -262,10 +272,9 @@ def escuelas_del_origen(archivo):
     fila_header = buscar_fila_encabezado(ws)
     if fila_header is None:
         sys.exit(f'{archivo}: no encontre la fila de encabezado Referencia/Ref')
-    hdr = ws[fila_header]
-    assert hdr is not None
-    col_esc = next((c.column - 1 for c in hdr if c.value is not None and str(c.value).strip().lower().startswith('escuela')), None)
-    col_map = next((c.column - 1 for c in hdr if c.value is not None and 'maps' in str(c.value).lower()), None)
+    hdr_vals = [c.value for c in ws[fila_header]]
+    col_esc = col_hdr(hdr_vals, ('escuela',))   # mapeo de encabezados unico en origen.col_hdr (ronda 4 E4)
+    col_map = next((j for j, v in enumerate(hdr_vals) if 'maps' in norm_encabezado(v)), None)   # substring como antes, ahora con acentos normalizados
     if col_esc is None or col_map is None:
         sys.exit(f'{archivo}: encabezado sin Escuela o sin Ubicación en Maps')
     sal = {}

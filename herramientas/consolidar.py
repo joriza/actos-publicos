@@ -14,7 +14,7 @@ from openpyxl import utils as oxl_utils
 from openpyxl.styles import Alignment, Font, PatternFill
 
 from correcciones import aplicar_correcciones
-from horarios import f, normalizar_dia
+from horarios import DIAS_COD, f, normalizar_dia
 from origen import (
     CONSOLIDADO_XLSX,
     buscar_fila_encabezado,
@@ -36,10 +36,12 @@ from origen import (
 # actualizar_origenes_web.py); los DD-*-2026.xlsx viejos quedan historicos.
 ORIGENES = origenes_vigentes()
 SALIDA = CONSOLIDADO_XLSX
-DIAS = ['Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes']          # nombres con 5 dias (L-V)
-DIAS_SAB = ['Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes', 'Sabado']   # con Sabado (L-S)
+# vocabulario de dias: DIAS_TITULO es la unica tabla literal (ronda 4 E4); DIAS y DIAS_SAB se
+# derivan de ella y de DIAS_COD (horarios.py, unica tabla canonica LUN..SAB). Sin repetir nombres.
 DIAS_TITULO = {'LUN': 'Lunes', 'MAR': 'Martes', 'MIE': 'Miercoles', 'JUE': 'Jueves',
                'VIE': 'Viernes', 'SAB': 'Sabado'}   # codigo canonico -> nombre del consolidado
+DIAS_SAB = [DIAS_TITULO[c] for c in DIAS_COD]                   # con Sabado (L-S)
+DIAS = DIAS_SAB[:5]                                              # nombres con 5 dias (L-V)
 
 
 def _mapear_columnas(fila_hdr, archivo):

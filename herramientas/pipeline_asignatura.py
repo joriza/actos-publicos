@@ -10,6 +10,7 @@ del lote genera sus salidas con esos datos. Frescura: si el origen es una planil
 automaticamente (herramientas/actualizar_origenes_web.py) antes de procesar; FORZAR_WEB=1
 fuerza la re-descarga. La web es la fuente de verdad; el local fresco es la via rapida.
 """
+import glob
 import os
 import re
 import shutil
@@ -19,12 +20,13 @@ import time
 import openpyxl
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
-from actualizar_origenes_web import principal as actualizar_web   # import seguro (ronda 4 E3)
+from actualizar_origenes_web import (
+    principal as actualizar_web,  # import seguro (ronda 4 E3)
+)
 from causas import CAUSA_BANDA, CAUSA_ILEGIBLE, CAUSA_OCUPADO
 from coords import banda_efectiva as banda_efectiva_de
 from coords import cargar as cargar_coords
-from coords import gap_min, grupo_de
-from coords import traslado_txt
+from coords import gap_min, grupo_de, traslado_txt
 from coords import zona_ancla as zona_ancla_de
 from correcciones import CORRECCIONES, aplicar_correcciones
 from horarios import (
@@ -39,9 +41,9 @@ from horarios import (
 )
 from origen import (
     CONSOLIDADO_XLSX,
-    RE_ESCUELA,
     buscar_fila_encabezado,
     cargar_libro_doble,
+    codigo_escuela,
     col_hdr,
     cols_dias_hdr,
     es_celda_roja,
@@ -177,8 +179,8 @@ def _avisar_agenda_y_consolidado():
 DIAS_BASE = DIAS_COD   # unica tabla de dias del proyecto (horarios.py); indexing por numero de dia
 
 def compat(x, y):
-    r1, e1, s1 = x
-    r2, e2, s2 = y
+    _r1, e1, s1 = x   # las refs no participan en la compatibilidad fisica (solo escuela y sesiones)
+    _r2, e2, s2 = y
     for d1, a1, b1 in s1:
         for d2, a2, b2 in s2:
             if d1 == d2 and solapan(a1, b1, a2, b2):
@@ -290,8 +292,7 @@ def cargar_origen(archivo):
         if r[col_pid] is None:
             continue
         pid_cod = pid_de_celda(r[col_pid], fallback_crudo=True).upper()   # fuente unica origen.py (ronda 4 E2)
-        m_esc = RE_ESCUELA.search(str(r[col_esc]))  # DM = escuelas de Adultos (fuente unica en origen.py)
-        esc = m_esc.group(1) if m_esc else ''
+        esc = codigo_escuela(r[col_esc])   # fuente unica del patron MS/MT/DM (ronda 4 E4: antes RE_ESCUELA.search directo)
         ref = ref_int(r[0])
         ses = []
         dudoso_curso = False
@@ -310,7 +311,7 @@ def cargar_origen(archivo):
                             ilegible = True
                         else:
                             ses.append((d, a, b))
-                except Exception as e:
+                except ValueError as e:   # hm_celdas solo lanza ValueError ante dato ilegible (ronda 4 E4)
                     dudosos.append((r[0], pid_cod, dias[d], str(c), str(e)))
                     ilegible = True
             if ilegible:
@@ -366,7 +367,19 @@ def cargar_origen(archivo):
         })
         parsed[-1]['ocupado'] = esta_ocupado(parsed[-1]['docente'], parsed[-1]['cuil'])   # regla general: basta UNA de las dos columnas (decision usuario 2026-12-15; predicado unico en origen.py)
     return {'parsed': parsed, 'dudosos': dudosos, 'marcados_ilegibles': marcados_ilegibles,
-            'anio2': anio2, 'col_rama': col_rama is not None}
+            'anio2': anio2, 'col_rama': col_rama is not None,
+            # indice O(1) por pid (ronda 4 E4): antes procesar re-filtraba parsed y dudosos por
+            # cada codigo del lote ALL (O(codigos x filas)); ante pid repetido manda la lista completa
+            'parsed_por_pid': {}, 'dudosos_por_pid': {}}
+
+
+def _indexar_por_pid(D):
+    """Construye los indices por pid del lote (separado de cargar_origen para poder testearlo
+    sin planilla; cargar_origen los deja vacios y main() los llena una vez por corrida)."""
+    for p in D['parsed']:
+        D['parsed_por_pid'].setdefault(p['pid'], []).append(p)
+    for d in D['dudosos']:
+        D['dudosos_por_pid'].setdefault(d[1], []).append(d)
 
 
 def rehabilita_via_ancla(esc, ses, datos):
@@ -413,8 +426,8 @@ def rehabilita_via_ancla(esc, ses, datos):
 
 def procesar(code, D, archivo):
     """Procesa UNA asignatura del lote con los datos ya parseados del origen."""
-    parsed = [p for p in D['parsed'] if p['pid'] == code]
-    dudosos = [d for d in D['dudosos'] if d[1] == code]
+    parsed = D['parsed_por_pid'].get(code) or [p for p in D['parsed'] if p['pid'] == code]
+    dudosos = D['dudosos_por_pid'].get(code) or [d for d in D['dudosos'] if d[1] == code]   # fallback sin indices (H14-style): mismo resultado
     marcados_ilegibles = D['marcados_ilegibles']
     if not parsed:
         print(f'\n== {code}: sin cursos en este origen, se omite ==')
@@ -541,7 +554,8 @@ def procesar(code, D, archivo):
         dfs(0, [])
         # orden: mas cursos -> menos dias -> mas empalmes plenos -> mas empalmes con traslado -> menos NP
         grupos.sort(key=lambda g: (-g[0], g[1], -g[2], -g[3], g[4], g[5]))
-        por_t = [(n, sum(1 for g in grupos if g[0] == n)) for n in range(1, max(g[0] for g in grupos) + 1)] if grupos else []
+        tams = tamanos(grupos)   # unica fuente del tamano de grupo (ronda 4 E4)
+        por_t = [(n, tams.count(n)) for n in range(1, max(tams) + 1)] if grupos else []
 
         def filas(refs):
             ss = []
@@ -576,9 +590,8 @@ def procesar(code, D, archivo):
         _prefijo = os.path.basename(archivo)[:2]   # instancia: 2 primeros caracteres del origen (DD = destino definitivo)
         # leyenda (decision usuario 2026-12-15): (DD-NTI) elegibles, escuelas antes/tras exclusiones,
         # cursos P0 - combinaciones totales (desglose de mayor a menor, sin las de a 1: no se listan)
-        # tamaño de grupo derivado de las tuplas de refs (H14: sin contar '+' en el string,
-        # fragil si cambia el formato); R_base es paralelo a grupos_base
-        tams = [len(g[5]) for g in grupos_base]
+        # tamaño de grupo via tamanos() (unica fuente, ronda 4 E4); R_base es paralelo a grupos_base
+        tams = tamanos(grupos_base)
         vivos = [fila for fila, g in zip(R_base, grupos_base, strict=True) if len(g[5]) > 1]   # de a 1 fuera
         por_t = [(n, tams.count(n)) for n in sorted(set(tams), reverse=True)]
         resumen_t = ', '.join(f'de {n}: {c}' for n, c in por_t if n > 1) or 'todas de a 1, no se listan'
@@ -606,13 +619,11 @@ def procesar(code, D, archivo):
             formula = (f'=IF(SUMPRODUCT(($A${primera_curso}:$A${ultima_curso}<>"")'
                        f'*ISNUMBER(FIND("+"&$B${primera_curso}:$B${ultima_curso}&"+","+"&B{fila}&"+")))>0,"TOMADO","")')
             wsv.append([formula, *g])
-        for c in wsv[3]:
-            c.font = Font(bold=True, color='FFFFFF')
-            c.fill = PatternFill('solid', fgColor='1F4E78')
-            c.border = thin
         enc_combo = wsv[primera_combo - 1]
-        for c in enc_combo:
-            if c.value is not None:
+        for fila, solo_con_valor in ((wsv[3], False), (enc_combo, True)):   # estilos de los dos encabezados (ronda 4 E4: un solo bucle)
+            for c in fila:
+                if solo_con_valor and c.value is None:
+                    continue
                 c.font = Font(bold=True, color='FFFFFF')
                 c.fill = PatternFill('solid', fgColor='1F4E78')
                 c.border = thin
@@ -652,22 +663,26 @@ def procesar(code, D, archivo):
         print(f'respaldo local no generado ({e})')
 
 
+def tamanos(grupos):
+    """Tamaños (cantidad de cursos) de cada grupo, derivados de las tuplas de refs (H14 ronda 3:
+    sin contar '+' en el string). Unico calculo compartido por generar_catalogo y generar_vivo
+    (ronda 4 E4: antes cada uno lo recomputaba a su manera)."""
+    return [len(g[5]) for g in grupos]
+
+
 def elegibles_de_vivos(codigos):
     """Escuelas de los ELEGIBLES actuales, leidas de los vivos ya generados (bloque de cursos,
     col C desde la fila 'Tomado'). Fuente del formato: este modulo ESCRIBE los vivos; leerlos
     aqui es una cache barata (re-ejecutar el filtro completo para saberlo seria mas caro).
     Unica implementacion (H4 ronda 3): antes coords.py --verificar duplicaba este bucle
     porque importar este modulo rompia con otros argv; hoy el import es seguro."""
-    import glob as _glob
-
-    import openpyxl
     eleg = set()
     for cod in codigos:
-        vivos = _glob.glob(f'salidas/*DD_{cod}_*_comb_vivo.xlsx')
+        vivos = glob.glob(f'salidas/*DD_{cod}_*_comb_vivo.xlsx')
         if not vivos:
             print(f'aviso: sin vivo para {cod}, salteo')
             continue
-        wbv = openpyxl.load_workbook(sorted(vivos, key=os.path.getmtime)[-1])
+        wbv = openpyxl.load_workbook(max(vivos, key=os.path.getmtime))   # el mas reciente (ronda 4 E4: max en vez de sorted()[-1])
         wsv = wbv.worksheets[0]
         leyendo = False
         for r in wsv.iter_rows(values_only=True):
@@ -686,6 +701,7 @@ if __name__ == '__main__':
     asegurar_origen_fresco(ARCHIVO)
     _avisar_agenda_y_consolidado()
     D = cargar_origen(ARCHIVO)
+    _indexar_por_pid(D)   # indices O(1) por pid, una vez por corrida (ronda 4 E4)
     D['coords'] = cargar_coords()   # una lectura de coords POR CORRIDA (H3 ronda 3): viaja en D
     if CODES_ARG == 'ALL':
         codes = sorted({p['pid'] for p in D['parsed']})

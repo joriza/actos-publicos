@@ -17,6 +17,7 @@ from contextlib import redirect_stdout
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from causas import CAUSA_OCUPADO as OCUP
 from causas import CAUSAS_P2
+from origen import esta_ocupado
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # raiz del proyecto
 TMP = tempfile.mkdtemp(prefix='prueba_ocupacion_')
@@ -70,7 +71,10 @@ def correr(code, archivo, env=None):
 def chequear(code, archivo, fijar_ocup=None, fijar_p3=None, fijar_grupos=None):
     cap, out = correr(code, archivo)
     parsed = [loc for n, loc in cap if n == 'cargar_origen'][-1]['parsed']
-    assert all(p['ocupado'] == (p['cuil'] or bool(p['docente'])) for p in parsed), 'ocupado != cuil o docente'
+    # el invariante usa el PREDICADO UNICO (ronda 4 E4: antes re-implementaba la regla
+    # 'cuil o docente' y quedaria ciego si la regla general cambia; los valores fijados
+    # de abajo siguen protegiendo el dato concreto)
+    assert all(p['ocupado'] == esta_ocupado(p['docente'], p['cuil']) for p in parsed), 'ocupado != esta_ocupado(docente, cuil)'
     assert all(p['cuil'] or p['docente'] or not p['causa'] for p in parsed), 'fila sin dato de ocupacion mal clasificada'
     proc = [loc for n, loc in cap if n == 'procesar' and loc.get('code') == code][-1]
     caen2, p2, p3 = proc['caen2'], proc['p2'], proc['p3']
