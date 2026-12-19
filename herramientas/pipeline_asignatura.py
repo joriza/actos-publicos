@@ -291,6 +291,8 @@ def cargar_origen(archivo):
         ref = ref_int(r[0])
         ses = []
         dudoso_curso = False
+        dias_legibles = set()   # dias con sesion parseada sin dudo (reparables NO por correccion)
+        dias_dudosos = set()    # dias con al menos un rango fuera de rango (reparables SI)
         for d, (ci, _nom) in enumerate(cols_dias):
             c = r[ci]
             if c is None or not str(c).strip():
@@ -308,20 +310,36 @@ def cargar_origen(archivo):
                     dudosos.append((r[0], pid_cod, dias[d], str(c), str(e)))
                     ilegible = True
             if ilegible:
+                dias_dudosos.add(d)
                 marcados_ilegibles.append(ref)
                 dudoso_curso = True
-        # correcciones de dato confirmadas por el usuario (ver CORRECCIONES): se aplican durante el
-        # parseo para que tambien rescaten filas TOTALMENTE ilegibles (que de otro modo caerian en
-        # caen0 sin llegar nunca al mecanismo de correccion, sin aviso ni rescue)
+            else:
+                dias_legibles.add(d)
+        # REGLA UNICA DE CORRECCIONES (decision usuario 2026-12-19, compartida con consolidar.py;
+        # politica central en correcciones.py): una correccion SOLO repara dias ilegibles o sin
+        # dato; si el dia tiene sesion legible, manda la planilla y la correccion se AVISA como
+        # ignorada (caso concreto en pantalla: el usuario decide aplicarla o quitarla). Rescata
+        # filas TOTALMENTE ilegibles que de otro modo caerian en caen0 sin aviso ni rescue.
         if ref in CORRECCIONES:
-            ses = [(d, a, b) for d, a, b in ses if d not in CORRECCIONES[ref]]
+            aplicadas, ignoradas = [], []
             for d_c, rangos in CORRECCIONES[ref].items():
+                if d_c in dias_legibles:
+                    ignoradas.append(dias[d_c])
+                    continue
+                ses = [(d, a, b) for d, a, b in ses if d != d_c]
                 ses += [(d_c, a, b) for a, b in rangos]
+                dias_dudosos.discard(d_c)
+                aplicadas.append(d_c)
             ses.sort()
-            if ref in marcados_ilegibles:
+            dudoso_curso = bool(dias_dudosos)
+            if ref in marcados_ilegibles and not dudoso_curso:
                 marcados_ilegibles.remove(ref)
-            print(f'correccion de dato aplicada (confirmada por el usuario 2026-12-13): ref {ref}',
-                  '->', ', '.join(f"{dias[d]} {f(a)}-{f(b)}" for d, a, b in ses))
+            if aplicadas:
+                print(f'correccion de dato aplicada (confirmada por el usuario): ref {ref} ->',
+                      ', '.join(f"{dias[d]} {f(a)}-{f(b)}" for d, a, b in ses if d in aplicadas))
+            if ignoradas:
+                print(f'aviso: correccion ref {ref} ignorada en {", ".join(ignoradas)}: el dia tiene '
+                      f'sesion legible y manda la planilla (quitar la correccion si debe aplicarse)')
         causa = None
         if not ses and not dudoso_curso:
             causa = 'sin horario legible en toda la fila'

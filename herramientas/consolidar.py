@@ -62,10 +62,28 @@ def _mapear_columnas(fila_hdr, archivo):
         sys.exit(f'{archivo}: dias del origen no estan en orden canonico LUN..SAB '
                  f'(columnas {cols_dias}); avisar al usuario para extender el soporte')
     d0, n = cols_dias[0], len(cols_dias)
+
+    def _col(prefixes, default):
+        """Columna por prefijo de encabezado normalizado; fallback a la posicion fija historica
+        (conservador: con las planillas actuales ambas coinciden)."""
+        for j, v in enumerate(fila_hdr):
+            if _norm_encabezado(v).startswith(prefixes):
+                return j
+        return default
+
     return {
         'dias': cols_dias,
         'nombres': (DIAS if n == 5 else DIAS_SAB if n == 6 else None) or
                    [DIAS[i] if i < 5 else 'Sabado' for i in range(n)],
+        'esc': _col(('escuela',), 1),
+        'dir': _col(('direccion',), 2),
+        'loc': _col(('localidad',), 3),
+        'pid': _col(('pid', 'asignatura'), 5),
+        'tipo': _col(('horas catedra',), 6),
+        'cantidad': _col(('cantidad',), 7),
+        'anio': _col(('ano',), 8),
+        'division': _col(('division',), 9),
+        'turno': _col(('turno',), 10),
         'obs': d0 + n, 'tipo_vacante': d0 + n + 1, 'cupof': d0 + n + 2,
         'docente': d0 + n + 3, 'cuil': d0 + n + 4,
     }
@@ -94,7 +112,7 @@ def cargar(archivo, rama):
             sys.exit(f'{archivo}: referencia repetida dentro de la rama {rama}: {ref}')
         vistos.add(ref)
 
-        m_pid = re.match(r'\(([^)]+)\)', str(r[5] or ''))
+        m_pid = re.match(r'\(([^)]+)\)', str(r[cols['pid']] or ''))
         pid = m_pid.group(1).strip() if m_pid else ''
 
         docente = str(r[cols['docente']] or '').strip()
@@ -116,17 +134,25 @@ def cargar(archivo, rama):
 
         dias = []
         ilegible = False
-        for j in cols['dias']:
-            nd = normalizar_dia(r[j])
-            if nd is None:
-                ilegible = True
-                dias.append(str(r[j]).strip())
+        for k, j in enumerate(cols['dias']):
+            crudo = r[j]
+            nd = normalizar_dia(crudo)
+            # REGLA UNICA DE CORRECCIONES (decision usuario 2026-12-19, politica central en
+            # correcciones.py, igual que el pipeline): reparar solo dias ilegibles o sin dato;
+            # si el dia tiene sesion legible, manda la planilla y la correccion se avisa ignorada
+            corregir = ref in CORRECCIONES and k in CORRECCIONES[ref]
+            if nd is None or not str(crudo or '').strip():
+                if corregir:
+                    dias.append(' + '.join(f'{f(a)}-{f(b)}' for a, b in CORRECCIONES[ref][k]))
+                else:
+                    if nd is None:
+                        ilegible = True
+                    dias.append(str(crudo or '').strip())
             else:
+                if corregir:
+                    print(f'aviso: correccion ref {ref} ignorada en el dia {k} ({nd}): el dia tiene '
+                          f'sesion legible y manda la planilla (quitar la correccion si debe aplicarse)')
                 dias.append(nd)
-        if ilegible and ref in CORRECCIONES:
-            for d_c, rangos in CORRECCIONES[ref].items():
-                dias[d_c] = ' + '.join(f'{f(a)}-{f(b)}' for a, b in rangos)
-            ilegible = False
         if not estado:
             if ilegible:
                 estado = 'Horario ilegible'
@@ -137,15 +163,15 @@ def cargar(archivo, rama):
 
         filas.append({
             'Referencia': ref, 'Rama': rama,
-            'Escuela': str(r[1] or '').strip(),
-            'Direccion': str(r[2] or '').strip(),
-            'Localidad': str(r[3] or '').strip(),
+            'Escuela': str(r[cols['esc']] or '').strip(),
+            'Direccion': str(r[cols['dir']] or '').strip(),
+            'Localidad': str(r[cols['loc']] or '').strip(),
             'Asignatura (PID)': pid,
-            'Tipo': str(r[6] or '').strip(),
-            'Cantidad': r[7],
-            'Anio': r[8],
-            'Division': r[9],
-            'Turno': str(r[10] or '').strip(),
+            'Tipo': str(r[cols['tipo']] or '').strip(),
+            'Cantidad': r[cols['cantidad']],
+            'Anio': r[cols['anio']],
+            'Division': r[cols['division']],
+            'Turno': str(r[cols['turno']] or '').strip(),
             **dict(zip(dias_nombres, dias, strict=True)),
             'Observaciones': str(r[cols['obs']] or '').strip(),
             'Tipo de Vacante': str(r[cols['tipo_vacante']] or '').strip(),

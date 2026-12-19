@@ -24,7 +24,10 @@ paquetes obligatorios.
 3. **Escuelas distintas, mismo día**: hueco real mínimo de **30 minutos** (aproximación uniforme;
    luego se afinarán tiempos por par de sedes). Más tiempo no penaliza.
 4. **Tiempo no productivo (NP)**: el hueco real entre sesiones consecutivas de un mismo día,
-   **con el traslado incluido**. NP semanal = suma de los NP diarios. **Sin techo de NP**: los
+   **con el traslado incluido POR CONTENIDO** (la factibilidad exige hueco ≥ traslado mínimo,
+   así que los minutos de traslado están dentro del hueco contado; el NP reportado es el
+   hueco crudo, no una suma aritmética de traslados). NP semanal = suma de los NP diarios.
+   **Sin techo de NP**: los
    tiempos muertos largos son válidos y se informan.
 5. **Horarios ocupados — CON UBICACIÓN**: fuente única en `horarios_ocupados.md`; cada bloque dice
    día, horario y **escuela donde está el docente**. Contra franja de escuela **distinta** se exige
