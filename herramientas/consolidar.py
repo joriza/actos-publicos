@@ -8,6 +8,7 @@ Uso: python -X utf8 herramientas/consolidar.py   (lee los origenes de entradas/)
 import os
 import re
 import sys
+from collections import Counter
 
 import openpyxl
 from openpyxl import utils as oxl_utils
@@ -16,37 +17,29 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from correcciones import aplicar_correcciones
 from horarios import f, normalizar_dia
 from origen import (
+    CONSOLIDADO_XLSX,
     buscar_fila_encabezado,
     cargar_libro_doble,
     col_hdr,
     cols_dias_hdr,
     es_celda_roja,
+    es_cierre_de_curso,
+    esta_ocupado,
+    origenes_vigentes,
+    ref_int,
 )
 
 # convencion del proyecto: comentarios y salidas en espanol
 
-# (archivo origen, rama). A futuro: agregar la tupla nueva y nada mas.
-# Los origenes viven en entradas/. Fuente de verdad local: DD-*-Google-2026.xlsx
-# (descargadas con actualizar_origenes_web.py); los DD-*-2026.xlsx viejos quedan historicos.
-ORIGENES = [
-    ('entradas/DD-Secundaria-Google-2026.xlsx', 'Secundaria'),
-    ('entradas/DD-Adultos-Google-2026.xlsx', 'Adultos'),
-    ('entradas/DD-Tecnica-Google-2026.xlsx', 'Tecnica'),
-]
-SALIDA = os.path.join('entradas', 'DD-consolidado-2026.xlsx')   # entrada comun/cache de ejecuciones
+# (archivo origen, rama): fuente unica en origen.origenes_vigentes (H10 ronda 3); aqui solo
+# se consume. Fuente de verdad local: DD-*-Google-2026.xlsx (descargadas con
+# actualizar_origenes_web.py); los DD-*-2026.xlsx viejos quedan historicos.
+ORIGENES = origenes_vigentes()
+SALIDA = CONSOLIDADO_XLSX
 DIAS = ['Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes']          # nombres con 5 dias (L-V)
 DIAS_SAB = ['Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes', 'Sabado']   # con Sabado (L-S)
 DIAS_TITULO = {'LUN': 'Lunes', 'MAR': 'Martes', 'MIE': 'Miercoles', 'JUE': 'Jueves',
                'VIE': 'Viernes', 'SAB': 'Sabado'}   # codigo canonico -> nombre del consolidado
-
-
-def _ref_int(v):
-    """Referencia como int, tolerante a la export de Google (ref como float '9026.0').
-    El viejo isdigit() descartaba esas filas en silencio."""
-    try:
-        return int(float(str(v).strip()))
-    except ValueError:
-        return None
 
 
 def _mapear_columnas(fila_hdr, archivo):
@@ -99,8 +92,9 @@ def cargar(archivo, rama):
     dias_nombres = cols['nombres']
     for fila_i, r in enumerate(ws.iter_rows(min_row=fila_header + 1, values_only=True),
                               start=fila_header + 1):
-        ref = _ref_int(r[0]) if r[0] is not None else None
-        if ref is None:
+        try:
+            ref = ref_int(r[0])   # tolerancia Google-float unica en origen.ref_int (H12)
+        except ValueError:
             continue   # fila sin referencia real (totales, notas, filas de separacion)
         if ref in vistos:
             sys.exit(f'{archivo}: referencia repetida dentro de la rama {rama}: {ref}')
@@ -116,9 +110,9 @@ def cargar(archivo, rama):
         es_roja = es_celda_roja(col)
         if es_roja:
             estado = 'Cubierta (roja)'
-        elif 'cierre de curso' in docente.lower():
+        elif es_cierre_de_curso(docente):
             estado = 'Cierre de curso'
-        elif cuil or docente:
+        elif esta_ocupado(docente, cuil):
             estado = 'Ocupada (CUIL o Docente Designado)'
         else:
             estado = ''
@@ -199,7 +193,7 @@ def main():
     # ids unicos entre ramas y orden por Referencia creciente
     ids = [x['Referencia'] for x in todas]
     if len(ids) != len(set(ids)):
-        repes = sorted({i for i in ids if ids.count(i) > 1})
+        repes = sorted({i for i, c in Counter(ids).items() if c > 1})   # H13: antes ids.count(i) era O(n^2)
         sys.exit(f'referencias repetidas entre ramas: {repes}')
     todas.sort(key=lambda x: x['Referencia'])
 

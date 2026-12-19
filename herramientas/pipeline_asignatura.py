@@ -10,7 +10,6 @@ del lote genera sus salidas con esos datos. Frescura: si el origen es una planil
 automaticamente (herramientas/actualizar_origenes_web.py) antes de procesar; FORZAR_WEB=1
 fuerza la re-descarga. La web es la fuente de verdad; el local fresco es la via rapida.
 """
-import glob
 import os
 import re
 import shutil
@@ -27,13 +26,26 @@ from coords import cargar as cargar_coords
 from coords import traslado_txt
 from coords import zona_ancla as zona_ancla_de
 from correcciones import CORRECCIONES, aplicar_correcciones
-from horarios import DIAS_COD, f, hm_celdas, leer_franjas_ocupadas, rango_valido
+from horarios import (
+    DIAS_COD,
+    f,
+    hm_celdas,
+    leer_franjas_ocupadas,
+    rango_valido,
+    tiene_digitos,
+)
 from origen import (
+    CONSOLIDADO_XLSX,
+    RE_ESCUELA,
     buscar_fila_encabezado,
     cargar_libro_doble,
     col_hdr,
     cols_dias_hdr,
     es_celda_roja,
+    es_cierre_de_curso,
+    esta_ocupado,
+    origenes_vigentes,
+    ref_int,
 )
 
 # convencion del proyecto: comentarios y salidas en espanol
@@ -74,11 +86,6 @@ def _configurar(argv):
 # frescura del origen web (decision usuario 2026-12-15): la web cambia a lo sumo cada 24 hs;
 # con un local mas fresco que eso se procesa directo, sin tocar la red
 MAX_HORAS = float(os.environ.get('EDAD_MAX_HORAS', '6'))   # decision usuario 2026-12-15: 6 hs (hubo cambios a mitad del dia; no es para refrescar constante)
-
-
-def ref_int(x):
-    """Referencia de curso como int, tolerante a la export de Google Sheets (ref como float '3428.0')."""
-    return int(float(str(x).strip()))
 
 
 def asegurar_origen_fresco(archivo):
@@ -173,8 +180,8 @@ _SEDE_ANCLA = {_GRUPO_DE.get(a, a) for a in ANCLAS}
 AGENDA = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'horarios_ocupados.xlsx')
 # frescura del consolidado (decision usuario 2026-12-19): como el consolidado es regeneracion
 # manual, el pipeline avisa si quedo viejo respecto de las planillas Google locales
-CONSOLIDADO = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'entradas', 'DD-consolidado-2026.xlsx')
-_ORIGENES_WEB = sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'entradas', 'DD-*-Google-*.xlsx')))
+CONSOLIDADO = CONSOLIDADO_XLSX
+_ORIGENES_WEB = [a for a, _r in origenes_vigentes() if os.path.exists(a)]
 
 
 def _avisar_agenda_y_consolidado():
@@ -211,17 +218,28 @@ def compat(x, y):
                     return False
     return True
 
-def np_dias(gr):
+def np_por_dia(sesiones):
+    """Hueco crudo entre sesiones consecutivas de cada dia (NP por contenido, reglas.md §4):
+    el hueco real entre sesiones ordenadas, con el traslado incluido POR CONTENIDO. Fuente
+    unica del calculo (H14 ronda 3): np_dias (grupo -> total) y filas() (grupo -> desglose por
+    dia para la planilla) usaban dos implementaciones de la misma suma. sesiones: iterable de
+    tuplas (dia, inicio, fin, ...). Devuelve dict dia -> np del dia."""
     dias = {}
-    for _ref, _esc, sesiones in gr:
-        for dd, aa, bb in sesiones:
-            dias.setdefault(dd, []).append((aa, bb))
-    tot = 0
-    for _d, ss in dias.items():
+    for d, a, b, *_rest in sesiones:
+        dias.setdefault(d, []).append((a, b))
+    npd = {}
+    for d, ss in dias.items():
         ss.sort()
-        for i in range(len(ss) - 1):
-            tot += ss[i + 1][0] - ss[i][1]
-    return len(dias), tot
+        npd[d] = sum(ss[i + 1][0] - ss[i][1] for i in range(len(ss) - 1))
+    return npd
+
+
+def np_dias(gr):
+    ses = []
+    for _ref, _esc, sesiones in gr:
+        ses.extend(sesiones)
+    npd = np_por_dia(ses)
+    return len(npd), sum(npd.values())
 
 def n_empalmes(gr):
     """Cuenta conexiones sin tiempo muerto del grupo, en dos niveles:
@@ -302,7 +320,7 @@ def cargar_origen(archivo):
             continue
         m = re.match(r'\(([^)]+)\)', str(r[col_pid]))
         pid_cod = (m.group(1) if m else str(r[col_pid])).strip().upper()
-        m_esc = re.search(r'(MS\d+|MT\d+|DM\d+)', str(r[col_esc]))  # DM = escuelas de Adultos
+        m_esc = RE_ESCUELA.search(str(r[col_esc]))  # DM = escuelas de Adultos (fuente unica en origen.py)
         esc = m_esc.group(1) if m_esc else ''
         ref = ref_int(r[0])
         ses = []
@@ -314,7 +332,7 @@ def cargar_origen(archivo):
             if c is None or not str(c).strip():
                 continue
             ilegible = False
-            if re.search(r'\d', str(c)):
+            if tiene_digitos(c):
                 try:
                     for a, b in hm_celdas(c):
                         if not rango_valido(a, b):
@@ -366,7 +384,7 @@ def cargar_origen(archivo):
                 causa = 'vacante cubierta (roja)'
             else:
                 docente = str(r[col_docente] or '').strip() if col_docente is not None else ''
-                if 'cierre de curso' in docente.lower():
+                if es_cierre_de_curso(docente):
                     causa = f'cierre de curso ({docente})'
         parsed.append({
             'pid': pid_cod, 'ref': ref, 'esc': esc, 'turno': str(r[col_turno] or '') if col_turno is not None else '',
@@ -376,7 +394,7 @@ def cargar_origen(archivo):
             'dir': str(r[col_dir] or '').strip(),
             'rama': str(r[col_rama]).strip().lower() if col_rama is not None and r[col_rama] is not None else None,
         })
-        parsed[-1]['ocupado'] = parsed[-1]['cuil'] or bool(parsed[-1]['docente'])   # regla general: basta UNA de las dos columnas (decision usuario 2026-12-15)
+        parsed[-1]['ocupado'] = esta_ocupado(parsed[-1]['docente'], parsed[-1]['cuil'])   # regla general: basta UNA de las dos columnas (decision usuario 2026-12-15; predicado unico en origen.py)
     return {'parsed': parsed, 'dudosos': dudosos, 'marcados_ilegibles': marcados_ilegibles,
             'anio2': anio2, 'col_rama': col_rama is not None}
 
@@ -447,11 +465,14 @@ def procesar(code, D, archivo):
     p2 = []
     caen2 = []
     datos_coords = D.get('coords') or cargar_coords()   # una lectura por corrida (H3 ronda 3: la carga hace main y viaja en D)
+    por_ref = {}                       # H13 ronda 3: lookup O(1); mismo caso de borde que el
+    for p in parsed:                   # next() viejo: ante refs repetidas manda la PRIMERA fila
+        por_ref.setdefault(p['ref'], p)
     for ref, esc, _turno, ses in rows:
         if ref in marcados_ilegibles:
             caen2.append((ref, esc, CAUSA_ILEGIBLE))
             continue
-        p_row = next(p for p in parsed if p['ref'] == ref)
+        p_row = por_ref[ref]
         if p_row['ocupado']:
             # regla general (decision usuario 2026-12-15): basta UNA de las dos columnas con dato;
             # sin excepciones (se elimino el metodo conservador y con el la regla del comodin 0465:
@@ -559,20 +580,11 @@ def procesar(code, D, archivo):
                 for d, a, b in s:
                     ss.append((d, a, b, e))
             ss.sort()
-            dias = {}
-            for d, a, b, e in ss:
-                dias.setdefault(d, []).append((a, b, e))
-            npd = []
-            tot = 0
-            for d in sorted(dias):
-                arr = sorted(dias[d])
-                np_ = 0
-                for i in range(len(arr) - 1):
-                    np_ += arr[i + 1][0] - arr[i][1]
-                npd.append(f"{DIAS_BASE[d]} {np_}'")
-                tot += np_
+            npd_d = np_por_dia(ss)   # unica implementacion del NP por dia (H14 ronda 3)
+            npd = [f"{DIAS_BASE[d]} {npd_d[d]}'" for d in sorted(npd_d)]
+            tot = sum(npd_d.values())
             ses = ', '.join(f"{DIAS_BASE[d]} {f(a)}-{f(b)}({e})" for d, a, b, e in ss)
-            return '+'.join(map(str, refs)), ', '.join(DIAS_BASE[d] for d in sorted(dias)), ', '.join(npd) if npd else '0', tot, ses
+            return '+'.join(map(str, refs)), ', '.join(DIAS_BASE[d] for d in sorted(npd_d)), ', '.join(npd) if npd else '0', tot, ses
 
         R = []
         for g in grupos:
@@ -594,8 +606,10 @@ def procesar(code, D, archivo):
         _prefijo = os.path.basename(archivo)[:2]   # instancia: 2 primeros caracteres del origen (DD = destino definitivo)
         # leyenda (decision usuario 2026-12-15): (DD-NTI) elegibles, escuelas antes/tras exclusiones,
         # cursos P0 - combinaciones totales (desglose de mayor a menor, sin las de a 1: no se listan)
-        tams = [fila[0].count('+') + 1 for fila in R_base]     # tamaño de grupo = refs unidos por '+'
-        vivos = [fila for fila in R_base if fila[0].count('+') >= 1]   # combinaciones de a 1 fuera
+        # tamaño de grupo derivado de las tuplas de refs (H14: sin contar '+' en el string,
+        # fragil si cambia el formato); R_base es paralelo a grupos_base
+        tams = [len(g[5]) for g in grupos_base]
+        vivos = [fila for fila, g in zip(R_base, grupos_base, strict=True) if len(g[5]) > 1]   # de a 1 fuera
         por_t = [(n, tams.count(n)) for n in sorted(set(tams), reverse=True)]
         resumen_t = ', '.join(f'de {n}: {c}' for n, c in por_t if n > 1) or 'todas de a 1, no se listan'
         esc_p2 = len({e for _, e, _ in p2})   # escuelas que sobreviven al paso de exclusiones
@@ -649,8 +663,12 @@ def procesar(code, D, archivo):
         # decision 2026-12-19: el listado _disponible se deriva por filtrado de R_base
         # (monotonia: quitar cursos nunca crea combinaciones nuevas); ya no se regenera
         # el catalogo entero con el universo recortado
-        disp = [fila for fila in R_base if all(int(x) not in tomados for x in fila[0].split('+'))]
-        tams_d = [fila[0].count('+') + 1 for fila in disp]
+        refs_por_fila = [[int(x) for x in fila[0].split('+')] for fila in R_base]   # H14: tamaño desde las refs, no contando '+'
+        disp, tams_d = [], []
+        for fila, refs in zip(R_base, refs_por_fila, strict=True):
+            if all(x not in tomados for x in refs):
+                disp.append(fila)
+                tams_d.append(len(refs))
         por_t_d = [(n, tams_d.count(n)) for n in range(1, (max(tams_d) if tams_d else 0) + 1)]
         print(f'salidas _disponible: {len(disp)} grupos', por_t_d)
     # respaldo local (decision usuario 2026-12-15): en cada ejecucion queda en entradas/ una copia

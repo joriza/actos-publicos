@@ -20,7 +20,7 @@ import re
 import subprocess
 import sys
 
-from origen import buscar_fila_encabezado
+from origen import buscar_fila_encabezado, codigo_escuela
 
 ARCHIVO_COORDS = os.path.join('entradas', 'escuelas_coords.json')
 
@@ -219,10 +219,10 @@ def escuelas_del_origen(archivo):
         sys.exit(f'{archivo}: encabezado sin Escuela o sin Ubicación en Maps')
     sal = {}
     for r in ws.iter_rows(min_row=fila_header + 1, values_only=True):
-        m = re.search(r'(MS\d+|MT\d+|DM\d+)', str(r[col_esc] or ''))
+        esc = codigo_escuela(r[col_esc])   # fuente unica del patron MS/MT/DM (H11 ronda 3)
         enlace = str(r[col_map] or '').strip()
-        if m and enlace.startswith('http'):
-            sal.setdefault(m.group(1), enlace)
+        if esc and enlace.startswith('http'):
+            sal.setdefault(esc, enlace)
     return sal
 
 

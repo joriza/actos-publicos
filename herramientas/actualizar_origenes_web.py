@@ -26,14 +26,14 @@ ENLACES = {
 }
 
 
-def es_xlsx_valido(ruta):
+def es_xlsx_valido_bytes(datos):
     """Un cuerpo HTML de error/consent de Google llega con exit 0 de curl: se valida el
-    contenido (magic bytes ZIP + apertura real desde BytesIO, sin importar la extension)."""
+    contenido (magic bytes ZIP + apertura real desde BytesIO, sin importar la extension).
+    Toma los bytes YA leidos (H15 ronda 3): los mismos bytes se reusan para aplanar, sin
+    re-leer ni re-parsear el temporal una tercera vez."""
+    if datos[:4] != b'PK\x03\x04':
+        return False
     try:
-        with open(ruta, 'rb') as fh:
-            datos = fh.read()
-        if datos[:4] != b'PK\x03\x04':
-            return False
         wb = openpyxl.load_workbook(io.BytesIO(datos), data_only=True)
         ok = bool(wb.sheetnames)
         wb.close()
@@ -68,7 +68,15 @@ for nivel in niveles:
         _borrar_tmp(tmp)
         fallos.append(nivel)
         continue
-    if not es_xlsx_valido(tmp):
+    try:   # los mismos bytes sirven para validar y para aplanar: UNA lectura (H15 ronda 3)
+        with open(tmp, 'rb') as fh:
+            datos = fh.read()
+    except OSError as e:
+        print(f'{nivel}: no se pudo leer el temporal ({e}); se conserva el archivo anterior')
+        _borrar_tmp(tmp)
+        fallos.append(nivel)
+        continue
+    if not es_xlsx_valido_bytes(datos):
         print(f'{nivel}: la descarga NO es un xlsx valido (cuerpo HTML o corrupto); '
               f'se conserva el archivo anterior y no se escribe el destino')
         _borrar_tmp(tmp)
@@ -78,14 +86,6 @@ for nivel in niveles:
         shutil.copy2(destino, destino + '.bak')   # respaldo del local previo, siempre
     # aplana formulas a valores cacheados (todo sobre bytes: la extension .tmp no importa
     # para openpyxl via BytesIO) y recien ahi reemplaza el destino
-    try:
-        with open(tmp, 'rb') as fh:
-            datos = fh.read()
-    except OSError as e:
-        print(f'{nivel}: no se pudo leer el temporal ({e}); se conserva el archivo anterior')
-        _borrar_tmp(tmp)
-        fallos.append(nivel)
-        continue
     wbf = openpyxl.load_workbook(io.BytesIO(datos))                    # formulas
     wbv = openpyxl.load_workbook(io.BytesIO(datos), data_only=True)    # valores cacheados
     aplanadas = 0

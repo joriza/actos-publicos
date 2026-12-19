@@ -4,12 +4,17 @@ Fuente unica de: carga del libro doble (valores cacheados + formatos), deteccion
 de encabezado y deteccion de celda cubierta en rojo. Los orígenes aceptan encabezado largo
 ('Referencia...') o corto ('Ref...'): misma regla para todos los consumidores.
 """
+import os
+import re
 import sys
 import unicodedata
 
 import openpyxl
 
 from horarios import DIAS_COD, es_color_rojo
+
+# raiz del proyecto (para rutas __file__-relativas, independientes del cwd)
+_RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def cargar_libro_doble(archivo):
@@ -73,3 +78,55 @@ def es_celda_roja(celda):
     """True si la celda tiene color de fuente rojo (tono rojo real, ver horarios.es_color_rojo)."""
     col = celda.font.color
     return col is not None and col.type == 'rgb' and es_color_rojo(col.rgb)
+
+
+# codigo de escuela en texto libre de la planilla ('Escuela Secundaria MS0042 - ...');
+# DM = escuelas de Adultos. Fuente unica (H11 ronda 3): antes vivia en pipeline y coords.
+RE_ESCUELA = re.compile(r'(MS\d+|MT\d+|DM\d+)')
+
+
+def codigo_escuela(s):
+    """Codigo de escuela (MS/MT/DM + numero) dentro de texto libre; '' si no aparece."""
+    m = RE_ESCUELA.search(str(s or ''))
+    return m.group(1) if m else ''
+
+
+def ref_int(x):
+    """Referencia de curso como int, tolerante a la export de Google Sheets (ref como float
+    '3428.0'). Fuente unica de la tolerancia (H12 ronda 3): antes pipeline (raise) y consolidar
+    (skip silencioso) la reimplementaban. Cada consumidor decide el manejo del ValueError:
+    el pipeline deja explotar (todo curso con PID debe tener ref valida); consolidar salta la
+    fila (el consolidado SI trae totales, notas y filas de separacion sin ref)."""
+    return int(float(str(x).strip()))
+
+
+def es_cierre_de_curso(docente):
+    """True si el texto de Docente Designado declara cierre de curso (deteccion unica, H7;
+    el vocabulario de salida lo elige cada modulo: causa tecnica o estado Title Case)."""
+    return 'cierre de curso' in str(docente or '').lower()
+
+
+def esta_ocupado(docente, cuil):
+    """REGLA GENERAL (decision usuario 2026-12-15): basta UNA de las dos columnas (CUIL o
+    Docente Designado) con dato para que el curso este OCUPADO; incluye marcas informativas
+    como 'POSIBLE CIERRE' / 'no corresponde' (predicado unico, H7; el vocabulario de salida
+    lo elige cada modulo). cuil acepta texto crudo o bool 'tiene dato' (como lo guarda el
+    pipeline); docente, texto crudo."""
+    tiene_cuil = cuil if isinstance(cuil, bool) else bool(str(cuil or '').strip())
+    return tiene_cuil or bool(str(docente or '').strip())
+
+
+def origenes_vigentes():
+    """[(archivo, rama)] de los origenes Google vigentes (fuente unica H10 ronda 3; rutas
+    __file__-relativas para no depender del cwd). A futuro: agregar la tupla nueva y nada mas.
+    Los DD-*-2026.xlsx viejos quedan historicos."""
+    return [
+        (os.path.join(_RAIZ, 'entradas', 'DD-Secundaria-Google-2026.xlsx'), 'Secundaria'),
+        (os.path.join(_RAIZ, 'entradas', 'DD-Adultos-Google-2026.xlsx'), 'Adultos'),
+        (os.path.join(_RAIZ, 'entradas', 'DD-Tecnica-Google-2026.xlsx'), 'Tecnica'),
+    ]
+
+
+# consolidado: entrada comun/cache de ejecuciones (literal unica, H10: antes vivia en
+# consolidar.py y pipeline_asignatura.py por separado)
+CONSOLIDADO_XLSX = os.path.join(_RAIZ, 'entradas', 'DD-consolidado-2026.xlsx')
