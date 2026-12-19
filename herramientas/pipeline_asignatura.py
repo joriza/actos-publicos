@@ -23,6 +23,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from causas import CAUSA_BANDA, CAUSA_ILEGIBLE, CAUSA_OCUPADO
 from coords import banda_efectiva as banda_efectiva_de
 from coords import cargar as cargar_coords
+from coords import gap_min, grupo_de
 from coords import traslado_txt
 from coords import zona_ancla as zona_ancla_de
 from correcciones import CORRECCIONES, aplicar_correcciones
@@ -30,8 +31,10 @@ from horarios import (
     DIAS_COD,
     f,
     hm_celdas,
+    hueco,
     leer_franjas_ocupadas,
     rango_valido,
+    solapan,
     tiene_digitos,
 )
 from origen import (
@@ -121,62 +124,26 @@ def asegurar_origen_fresco(archivo):
 # EXCL |= {'DM0455', 'DM0457'}  # excluidas a nivel general (usuario, 2026-12-14) (CONGELADA)
 # -----------------------------------------------------------------------------
 
-# escuelas con curso marcado DEBIL por el usuario (atributo curso por curso, hoy MT0003 martes;
-# reglas piloto §4): un curso DEBIL NO genera ancla. Si la escuela tuviera otros cursos no
-# debiles, esos anclarian igual — hoy la constante es por escuela y se actualiza a mano.
-CURSOS_DEBILES = {'MT0003'}
-
-# escuelas que funcionan en el mismo edificio: traslado 0 entre cualquiera de sus miembros (empalme
-# viable, igual que sesiones de la misma sede). Grupo por linea.
-MISMO_EDIFICIO = [
-    frozenset({'DM0459', 'DM0465', 'MS0005'}),   # Rawson 4541, Parque San Martin
-    frozenset({'MS0001', 'DM0456'}),             # Maestro Gonzalez N.7, Merlo
-    frozenset({'DM0466', 'MS0016'}),             # Rosas e/ Jujuy, Merlo
-    frozenset({'DM0461', 'MS0007'}),             # Curupayti 714, Merlo (usuario 2026-12-17)
-]
-
-# pares de escuelas realmente cercanas (menos de 5 cuadras, a pie menos de 10 min): entre ellas el
-# traslado minimo baja de 30' a 10'. Cargadas por el usuario 2026-12-14; la cercania se extiende
-# automaticamente a los hermanos de edificio (abajo) y todo par ausente sigue con 30'.
-CERCANIAS = {
-    frozenset({'MS0075', 'MS0006'}),
-    frozenset({'DM0456', 'MS0025'}),
-    frozenset({'MS0013', 'MS0005'}),
-    frozenset({'MT0004', 'MS0005'}),   # MT0004 aun sin ofertas ni franjas; queda situada para el futuro
-    # MT0004-MS0001 ELIMINADO (2026-12-18, usuario: era un error; medicion real 2.824 m ~17')
-    frozenset({'MS0046', 'MS0048'}),
-    frozenset({'MS0045', 'MS0048'}),
-}
-
-# expansion: cada escuela se mapea al identificador de su grupo de mismo edificio (o a si misma),
-# y los pares cercanos se reescriban sobre esos identificadores. Asi la cercania a un miembro vale
-# para todo el edificio y gap_min resuelve traslado 0 dentro del grupo con una sola consulta.
-_GRUPO_DE = {}
-for _g in MISMO_EDIFICIO:
-    for _e in _g:
-        _GRUPO_DE[_e] = _g
-CERCANIAS = {frozenset(_GRUPO_DE.get(e, e) for e in par) for par in CERCANIAS}
-
-def gap_min(e1, e2):
-    """Traslado minimo exigido entre dos escuelas distintas: 0 si comparten edificio,
-    10' si son cercanas (o son hermanos de edificio de un par cercano), 30' general."""
-    g1, g2 = _GRUPO_DE.get(e1, e1), _GRUPO_DE.get(e2, e2)
-    if g1 == g2:
-        return 0
-    return 10 if frozenset((g1, g2)) in CERCANIAS else 30
-
 # correcciones de dato confirmadas por el usuario (2026-12-13): fuente unica en correcciones.py,
 # compartida con consolidar.py para que el consolidado y el pipeline nunca diverjan
 # franjas ocupadas: FUENTE UNICA horarios_ocupados.md (decision usuario 2026-12-15),
 # parseada por horarios.leer_franjas_ocupadas(); sin copia en codigo (DRY).
 FR, N_FRANJAS, _RUTA_FRANJAS = leer_franjas_ocupadas()
+# escuelas con curso marcado DEBIL por el usuario (atributo curso por curso, hoy MT0003 martes;
+# reglas piloto §4): un curso DEBIL NO genera ancla. Si la escuela tuviera otros cursos no
+# debiles, esos anclarian igual — hoy la constante es por escuela y se actualiza a mano.
+CURSOS_DEBILES = {'MT0003'}
+
+# traslado minimo entre escuelas (MISMO_EDIFICIO/CERCANIAS/gap_min): FUENTE UNICA coords.py
+# (ronda 4 E1): datos de geografia, se consumen via gap_min()/grupo_de().
+
 # anclas del piloto (reglas piloto §3): toda escuela con franja ocupada en horarios_ocupados.md
 # (claves 'fe' de FR), salvo las DEBILES (CURSOS_DEBILES). Radio unico 1550 m (coords.RADIO_ANCLA_M).
 ANCLAS = sorted({fe for franjas in FR.values() for _fa, _fb, fe in franjas} - CURSOS_DEBILES)
 # grupos de edificio con ancla (regla de sede, reglas piloto §5): el edificio hereda la situacion
 # del ancla, asi que la exclusion por banda NO aplica a un ancla ni a sus hermanos de edificio
 # (hoy DM0461/MS0007, politica permanente 2026-12-17: sin ningun tipo de exclusion).
-_SEDE_ANCLA = {_GRUPO_DE.get(a, a) for a in ANCLAS}
+_SEDE_ANCLA = {grupo_de(a) for a in ANCLAS}
 AGENDA = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'horarios_ocupados.xlsx')
 # frescura del consolidado (decision usuario 2026-12-19): como el consolidado es regeneracion
 # manual, el pipeline avisa si quedo viejo respecto de las planillas Google locales
@@ -210,7 +177,7 @@ def compat(x, y):
     r2, e2, s2 = y
     for d1, a1, b1 in s1:
         for d2, a2, b2 in s2:
-            if d1 == d2 and a1 < b2 and a2 < b1:
+            if d1 == d2 and solapan(a1, b1, a2, b2):
                 return False
             if d1 == d2 and e1 != e2:
                 g = gap_min(e1, e2)
@@ -261,9 +228,9 @@ def n_empalmes(gr):
         for i in range(len(items) - 1):
             a1, b1, e1 = items[i]
             a2, b2, e2 = items[i + 1]
-            if b1 > a2:
+            if solapan(a1, b1, a2, b2):
                 continue                         # se pisan (ya excluido en factibilidad)
-            g = a2 - b1
+            g = hueco(a1, b1, a2, b2)
             gmin = gap_min(e1, e2)
             if g == 0 and gmin == 0:
                 plenos += 1
@@ -423,10 +390,10 @@ def rehabilita_via_ancla(esc, ses, datos):
             for a, b in ses_dia[d]:
                 mejor = None
                 for fa, fb in franjas:
-                    if a < fb and fa < b:      # solape con la franja del ancla: lo excluye P3,
-                        viable = False         # no es via de rehabilitacion
+                    if solapan(a, b, fa, fb):    # solape con la franja del ancla: lo excluye P3,
+                        viable = False           # no es via de rehabilitacion
                         break
-                    g = fa - b if b <= fa else a - fb
+                    g = hueco(a, b, fa, fb)
                     cand = g + gap_min(esc, ancla)   # muertos incluyen el traslado minimo
                     mejor = cand if mejor is None else min(mejor, cand)
                 if mejor is None:
@@ -480,7 +447,7 @@ def procesar(code, D, archivo):
             motivo = ' y '.join(x for x in ('Docente Designado', 'CUIL')
                                                         if (x == 'CUIL' and p_row['cuil']) or (x == 'Docente Designado' and p_row['docente']))
             caen2.append((ref, esc, f'{CAUSA_OCUPADO}{motivo} con dato)'))
-        elif _GRUPO_DE.get(esc, esc) in _SEDE_ANCLA:
+        elif grupo_de(esc) in _SEDE_ANCLA:
             # ancla o hermano de edificio de un ancla (regla de sede): sin exclusion por banda
             p2.append((ref, esc, ses))
         elif banda_efectiva_de(esc, datos_coords) in ('ROJO', 'ROJO+'):
@@ -500,10 +467,10 @@ def procesar(code, D, archivo):
         causa = None
         for d, a, b in ses:
             for fa, fb, fe in FR.get(d, []):
-                if a < fb and fa < b:
+                if solapan(a, b, fa, fb):
                     causa = f"{DIAS_BASE[d]} {f(a)}-{f(b)} solapa franja {f(fa)}-{f(fb)}@{fe}"
                 elif fe != esc and not (b + gap_min(esc, fe) <= fa or fb + gap_min(esc, fe) <= a):
-                    gap = fa - b if b <= fa else a - fb
+                    gap = hueco(a, b, fa, fb)
                     causa = (f"{DIAS_BASE[d]} {f(a)}-{f(b)} deja solo {gap}' a franja "
                              f"{f(fa)}-{f(fb)}@{fe} (necesita {gap_min(esc, fe)}')")
         if causa:

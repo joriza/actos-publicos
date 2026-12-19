@@ -2,6 +2,10 @@
 
 Trabajo por etapas en rama `optimizaciones-proceso`, con confirmación del usuario antes de cada etapa. Origen del análisis: exploración read-only de 2025 (informe entregado en sesión).
 
+## Ronda 4 (auditoría 2026-12-19 post-ronda-3, 13 hallazgos)
+
+- Etapa 1 — Fuente única de solape/hueco/traslado (hallazgos 1+12): `horarios.solapan()` y `horarios.hueco()` únicas (antes repetidas en `compat`, P3, `rehabilita_via_ancla` y `n_empalmes` del pipeline); `MISMO_EDIFICIO`/`CERCANIAS`/`gap_min()` migran a `coords.py` (datos de geografía, accesibles via `gap_min()`/`grupo_de()`). [LISTA: diferencial 0 celdas en vivo NTI (621 comparadas), logs de corrida idénticos, prueba_regla_ocupacion verde, gaps verificados 0/10/30]
+
 ## Specs
 
 - S1: "Cree una nueva rama y trabaje en esta nueva rama." (verificado: `optimizaciones-proceso`)

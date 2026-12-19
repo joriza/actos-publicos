@@ -116,6 +116,57 @@ CORTES_BANDA = ((3.0, 'VERDE'), (5.0, 'AMBAR'), (7.0, 'ROJO'))   # por encima de
 # (decision 2026-12-18, reglas piloto §3). Valor global ajustable.
 RADIO_ANCLA_M = 1550.0
 
+# --- Traslado minimo exigido entre escuelas (ronda 4 E1, unico lugar del proyecto) ---
+# Datos de geografia de escuelas: viven aqui junto a banda/zona, no en el pipeline.
+#Decisiones usuario: mismo edificio (2026-12-17 y previas), cercanias <5 cuadras (2026-12-14,
+# MT0004-MS0001 ELIMINADO 2026-12-18, medicion real 2.824 m ~17').
+
+# escuelas que funcionan en el mismo edificio: traslado 0 entre cualquiera de sus miembros (empalme
+# viable, igual que sesiones de la misma sede). Grupo por linea.
+MISMO_EDIFICIO = [
+    frozenset({'DM0459', 'DM0465', 'MS0005'}),   # Rawson 4541, Parque San Martin
+    frozenset({'MS0001', 'DM0456'}),             # Maestro Gonzalez N.7, Merlo
+    frozenset({'DM0466', 'MS0016'}),             # Rosas e/ Jujuy, Merlo
+    frozenset({'DM0461', 'MS0007'}),             # Curupayti 714, Merlo (usuario 2026-12-17)
+]
+
+# pares de escuelas realmente cercanas (menos de 5 cuadras, a pie menos de 10 min): entre ellas el
+# traslado minimo baja de 30' a 10'. La cercania se extiende automaticamente a los hermanos de
+# edificio (expansion de abajo) y todo par ausente sigue con 30'.
+CERCANIAS = {
+    frozenset({'MS0075', 'MS0006'}),
+    frozenset({'DM0456', 'MS0025'}),
+    frozenset({'MS0013', 'MS0005'}),
+    frozenset({'MT0004', 'MS0005'}),   # MT0004 aun sin ofertas ni franjas; queda situada para el futuro
+    frozenset({'MS0046', 'MS0048'}),
+    frozenset({'MS0045', 'MS0048'}),
+}
+
+# expansion: cada escuela se mapea al identificador de su grupo de mismo edificio (o a si misma),
+# y los pares cercanos se reescriben sobre esos identificadores. Asi la cercania a un miembro vale
+# para todo el edificio y gap_min resuelve traslado 0 dentro del grupo con una sola consulta.
+_GRUPO_DE = {}
+for _g in MISMO_EDIFICIO:
+    for _e in _g:
+        _GRUPO_DE[_e] = _g
+CERCANIAS = {frozenset(_GRUPO_DE.get(e, e) for e in par) for par in CERCANIAS}
+
+
+def grupo_de(esc):
+    """Identificador del grupo de mismo edificio de 'esc' (o la propia escuela si no tiene grupo)."""
+    return _GRUPO_DE.get(esc, esc)
+
+
+def gap_min(e1, e2):
+    """Traslado minimo exigido entre dos escuelas distintas: 0 si comparten edificio,
+    10' si son cercanas (o son hermanos de edificio de un par cercano), 30' general.
+    Unica implementacion (ronda 4 E1): antes en pipeline_asignatura.py; la consumen el filtro
+    de factibilidad (compat/P3), la via ancla y el conteo de empalmes."""
+    g1, g2 = grupo_de(e1), grupo_de(e2)
+    if g1 == g2:
+        return 0
+    return 10 if frozenset((g1, g2)) in CERCANIAS else 30
+
 
 def banda_base(km):
     """Banda base: solo distancia al domicilio (km haversine), inmutable y auditable."""

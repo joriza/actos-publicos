@@ -65,6 +65,20 @@ def leer_franjas_ocupadas(ruta=None):
     return fr, n, ruta
 
 
+def solapan(a1, b1, a2, b2):
+    """True si dos franjas [a1,b1) y [a2,b2) se solapan en minutos. Unica implementacion
+    (ronda 4 E1): antes repetida en pipeline.compat, P3, rehabilita_via_ancla y n_empalmes.
+    Dos franjas que se tocan borde a borde NO se solapan."""
+    return a1 < b2 and a2 < b1
+
+
+def hueco(a1, b1, a2, b2):
+    """Minutos de tiempo muerto entre dos franjas que NO se solapan, en cualquier orden
+    (ronda 4 E1, unica implementacion; antes 'g = fa - b if b <= fa else a - fb' repetido).
+    Si se solapan el valor no esta definido (el llamador debe filtrarlo con solapan)."""
+    return a2 - b1 if b1 <= a2 else a1 - b2
+
+
 def f(m):
     """Minutos -> 'H:MM' (ej. 1110 -> '18:30')."""
     return f"{m // 60}:{m % 60:02d}"
