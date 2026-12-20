@@ -24,7 +24,10 @@ paquetes obligatorios.
 3. **Escuelas distintas, mismo día**: hueco real mínimo de **30 minutos** (aproximación uniforme;
    luego se afinarán tiempos por par de sedes). Más tiempo no penaliza.
 4. **Tiempo no productivo (NP)**: el hueco real entre sesiones consecutivas de un mismo día,
-   **con el traslado incluido**. NP semanal = suma de los NP diarios. **Sin techo de NP**: los
+   **con el traslado incluido POR CONTENIDO** (la factibilidad exige hueco ≥ traslado mínimo,
+   así que los minutos de traslado están dentro del hueco contado; el NP reportado es el
+   hueco crudo, no una suma aritmética de traslados). NP semanal = suma de los NP diarios.
+   **Sin techo de NP**: los
    tiempos muertos largos son válidos y se informan.
 5. **Horarios ocupados — CON UBICACIÓN**: fuente única en `horarios_ocupados.md`; cada bloque dice
    día, horario y **escuela donde está el docente**. Contra franja de escuela **distinta** se exige
@@ -126,8 +129,12 @@ de elegibles sin coordenadas).
 
 `herramientas/generar_agenda.py` regenera `horarios_ocupados.xlsx` (STANDARD confirmado:
 tres hojas — `Agenda`, `Cuadro` y `Distancias`, esta última derivada automáticamente de
-`horarios_ocupados.md` + `escuelas_coords.json`). Con el Excel cerrado:
+`horarios_ocupados.md` + `escuelas_coords.json`). Desde 2026-12-19 el pipeline la regenera
+automáticamente cuando el `.md` es más nuevo; a mano (con el Excel cerrado):
 `python -X utf8 herramientas/generar_agenda.py [PASO]`.
+
+El pipeline además **avisa si el consolidado quedó viejo** (más antiguo que alguna planilla
+Google local); regenerar con `python -X utf8 herramientas/consolidar.py`.
 
 **Limpieza automática del crudo**: salta las filas de notas del encabezado; excluye con causa
 visible las **vacantes en ROJO** (cubiertas, marca del operador), las filas con **"Cierre de
@@ -148,8 +155,8 @@ tolera los formatos que deja cada operador de carga (`hs` pegado, coma/punto dec
 | `horarios_ocupados.md` | **Fuente única** de los bloques ocupados (día, horario, escuela) |
 | `entradas/escuelas_coords.json` | **Fuente única de coordenadas** (domicilio + escuelas; lat/lng por código, `modo: auto` desde enlaces goo.gl o `modo: usuario` aportadas a mano) |
 | `ejemplo_formato_cuadro.md` | Plantilla del formato de tabla |
-| `especificacion_listado_pares_sin_mier_jue.md` | Especificación C3Z (S1-S22) |
-| `especificacion_nti_combinaciones_seleccion.md` | Especificación NTI con selección (S1-S25) |
+| `especificacion_pares_c3z_sin_mier_jue.md` | Especificación C3Z (S1-S22) |
+| `especificacion_nti_con_reglas_generales.md` | Especificación NTI con selección (S1-S25) |
 
 ### `entradas/` (datos de entrada — no modificar)
 
@@ -270,6 +277,134 @@ Reglas completas: seccion "Ponderacion de escuelas" de `reglas.md`; doc de imple
   ancla) con enganche ese dia (muertos <60' o efectivas >=3x muertos). Queda marcada en stdout.
 - **Columna Banda** en el bloque de cursos de cada vivo (`*_comb_vivo.xlsx`).
 - **Pendiente**: via "dia rentable" (>=3 h en zona sin ancla operando) a nivel combinacion.
+
+## Notas técnicas (puntos no triviales del codigo)
+
+Decisiones de implementacion que no se deducen de leer el codigo por primera vez, documentadas
+para que queden constancia de los puntos técnicos aplicados (ronda 3, 2026-12-19).
+
+### Memoización de coordenadas (`coords.py`)
+
+La memoización (memoization) es guardar el resultado de un cálculo costoso la primera vez que
+se hace y reutilizarlo en las siguientes llamadas con la misma entrada, en lugar de recalcular.
+En `coords.py` aplica a tres funciones cuyo resultado NO cambia dentro de una corrida:
+
+- `cargar()`: memoizado por PROCESO (`_DATOS_CACHE`) — el JSON de coordenadas se lee y parsea
+  una vez por ejecución, no una por asignatura del lote. `guardar()` re-sincroniza el cache
+  (misma identidad de dict), así escribir el JSON no invalida nada innecesariamente.
+- `banda_efectiva(esc)`: memoizado por ESCUELA (`_BANDA_CACHE`) — el haversine contra el
+  domicilio se calcula una vez por escuela por corrida, no una por fila de curso.
+- `zona_ancla(esc, anclas, radio)`: memoizado por (escuela, anclas, radio) (`_ZONA_CACHE`) —
+  las distancias a cada ancla solo dependen de coordenadas, no de las sesiones del curso.
+
+El detalle fino es la **validación por identidad**: cada entrada del cache guarda la pareja
+`(dict_de_datos, resultado)` y se reutiliza solo si `hit[0] is datos` (mismo objeto en memoria).
+Si el JSON se re-carga (nuevo objeto), la identidad no coincide y se recalcula: nunca se
+devuelve un valor calculado contra coordenadas viejas. Trade-off: se gasta memoria para ahorrar
+tiempo; con cientos de escuelas y números flotantes, el canje es trivial.
+
+### Haversine y su rol en el piloto
+
+El haversine es la fórmula que calcula la distancia entre dos puntos de la Tierra por sus
+coordenadas (lat/lng), tratando la Tierra como esfera de radio ~6371 km: la distancia "en
+línea recta" sobre la superficie (ortodrómica), sin rutas ni calles. En el proyecto es
+`haversine_km` de `coords.py`.
+
+- **Para qué se usa**: clasificar la banda base de cada escuela (VERDE <3 km, ÁMBAR 3-5,
+  ROJO 5-7, ROJO+ >7 al domicilio) y las zonas de ancla (escuela a <=1550 m de un ancla).
+  "Un haversine por escuela" = un cálculo de distancia por escuela evaluada; con el memo,
+  una vez por escuela y corrida.
+- **Para qué NO se usa**: como tiempo de viaje real. La distancia por línea recta no es la
+  distancia por calle ni el tiempo de traslado: encima del haversine hay un modelo
+  (`traslado_min`: velocidad media + demora base + recargo de tráfico urbano), y la regla
+  general de factibilidad sigue siendo el gap de 30' uniforme con excepciones `CERCANIAS`
+  cargadas a mano. El haversine alcanza para decidir exclusión por banda; no para cronometrar
+  un viaje.
+
+### Pipeline import-seguro (`pipeline_asignatura.py`)
+
+Importar `pipeline_asignatura` NO lee argv, NO ejecuta subprocess y NO imprime: toda la
+configuración de ejecución (códigos, origen, tag, simulación) vive en `_configurar(argv)` y los
+efectos de arranque (regeneración de agenda, aviso de consolidado viejo) en
+`_avisar_agenda_y_consolidado()`, ambos invocados SOLO desde `main()`. Esto permite que otras
+herramientas (ej. `coords.py --verificar`) importen funciones del pipeline con sus propios
+argumentos. Contrato: si se agrega un efecto de arranque nuevo, va en esas funciones, no a
+nivel de módulo.
+
+### Generación de combinaciones: backtracking con poda y memo de compatibilidad
+
+El catálogo de combinaciones no enumera 2^n subconjuntos: `generar_catalogo` (ronda 2, C1)
+construye grupos por backtracking con poda (un curso incompatible con el grupo en construcción
+corta la rama entera) y memoiza la compatibilidad par a par (`compat`), que es la operación
+más repetida. La equivalencia contra la enumeración completa se verificó con salida idéntica
+(18 cursos sintéticos: 0.16s -> 0.00s).
+
+### Politica única de correcciones de dato
+
+La decisión de aplicar o ignorar una corrección vive en UNA función (`correcciones.aplicar_
+correcciones`): una corrección SOLO repara días ilegibles o sin dato; si el día tiene sesión
+legible, manda la planilla y la corrección se avisa ignorada en pantalla. El pipeline y el
+consolidado aplican el resultado cada uno a su estructura, pero NUNCA deciden por su cuenta.
+
+### Salvaguarda de orden canónico de días
+
+El origen se acepta solo con los días completos y en orden LUN..SAB (`origen.cols_dias_hdr`,
+compartida por pipeline y consolidar). El indexing por posición depende de ese orden: ante un
+origen futuro que salte o reordene un día, el pipeline corta con mensaje claro en vez de
+devolver salidas mal etiquetadas. Es fail-fast a propósito.
+
+### Entorno de ejecución
+
+- Python **3.11** (con `openpyxl` instalado): `C:/Users/USER/AppData/Local/Programs/Python/Python311/python.exe`.
+  El `python` default del PATH (3.14) NO tiene openpyxl.
+- Lint: `ruff` (convención de imports ordenados I001 activa).
+
+### Fuentes únicas de la ronda 4 (2026-12-19)
+
+Auditoría DRY ronda 4: los últimos puntos duplicados quedaron unificados.
+
+- **Solape y hueco entre franjas**: `horarios.solapan(a1,b1,a2,b2)` y `horarios.hueco(...)`
+  son los únicos predicados del proyecto (antes repetidos en `compat`, P3, `rehabilita_via_
+ancla` y `n_empalmes` del pipeline). Dos franjas que se tocan borde a borde NO se solapan.
+- **Traslado mínimo entre escuelas**: `MISMO_EDIFICIO`, `CERCANIAS`, `gap_min()` y `grupo_de()`
+  viven en `coords.py` (datos de geografía junto a banda/zona), no en el pipeline.
+- **PID de asignatura**: `origen.pid_de_celda(valor, fallback_crudo=False)` — única regex;
+  la política ante celda sin paréntesis la declara cada consumidor (pipeline: texto crudo
+  + upper propio; consolidar: ''). La divergencia es visible, no silenciosa.
+- **Red**: `red.curl(args)` es la única vía de curl (subprocess) del proyecto; la usan
+  `coords.resolver_enlace` y `actualizar_origenes_web.principal`.
+- **Importabilidad total**: `actualizar_origenes_web.principal(argv)` (rc 0/1, errores a
+  stderr) y `generar_agenda.main(argv)` aceptan argumentos y devuelven código de salida; el
+  pipeline los llama por import (agenda con import diferido) en vez de `subprocess` — sin
+  proceso nuevo ni re-import de openpyxl por corrida. La validación de descarga reusa el
+  workbook que abre (`abrir_xlsx_valido_bytes`): los mismos bytes pasan de 3 parses a 2.
+- **Memoización ampliada**: `traslado_txt` se suma a `banda_efectiva`/`zona_ancla` (mismo
+  criterio de identidad de datos). El lote ALL usa índice O(1) por PID (`_indexar_por_pid`).
+- **`.ruff.toml`**: `src = ["herramientas"]` declara el paquete first-party; la convención
+  de imports del proyecto (grupo local separado) queda válida sin tocar imports.
+
+### Fuentes únicas de la ronda 5 (2026-12-20, verificación independiente + judgment day APPROVED)
+
+- **Criterio de parseo por celda**: `horarios.sesiones_de_celda(c)` es la única fuente de
+  la secuencia tiene_digitos → hm_celdas → rango_valido, con estados 'sin_dato' / 'sin_
+digitos' / 'ok' / detalle de ilegible. `normalizar_dia` y `pipeline.cargar_origen` la
+  consumen (bookkeeping de dudosos/legibles preservado, incl. una entrada por rango malo).
+  Regresión permanente: `herramientas/prueba_sesiones_celda.py`.
+- **Clasificación roja > cierre**: `origen.clasificacion_base(es_roja, docente)` unifica el
+  orden; el vocabulario de salida sigue siendo de cada consumidor (causas técnicas vs Title
+  Case, decisión documentada).
+- **Aviso de corrección ignorada**: `correcciones.avisar_correcciones_ignoradas(ref, dias)`
+  — texto único compartido por pipeline y consolidar (antes duplicado verbatim).
+- **Política de 'día legible' unificada** (judgment day JD-J-002): legible = solo sesion
+  parseada y válida ('ok'); texto sin horario ('sin_digitos') y celda vacía son REPARABLES
+  por la corrección, igual criterio en pipeline y consolidar (antes divergían).
+- **Degradación de la agenda** (judgment day JD-J-001): si la regeneración automática falla
+  (p.ej. Excel abierto con `horarios_ocupados.xlsx` → PermissionError), el pipeline avisa y
+  CONTINÚA con la agenda vieja en vez de abortar la corrida.
+- **Convención de nombres de orígenes**: `origen.nivel_web_de()`, `tag_de_origen()` y
+  `nombre_origen_web()` son la única fuente de `DD-<Nivel>-Google-<anio>.xlsx` (parseo del
+  nivel, tag de salida, construcción del nombre y del patrón de glob). Antes vivía en tres
+  lugares (regex de tag del pipeline, frescura web, f-strings de `actualizar_origenes_web`).
 
 ## Pendientes generales
 

@@ -14,23 +14,32 @@ import os
 import sys
 
 import openpyxl
-from coords import haversine_km, traslado_min
-from horarios import leer_franjas_ocupadas
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
+import coords
+from coords import haversine_km, traslado_min
+from horarios import DIAS_COD, f, leer_franjas_ocupadas
+
 RAIZ = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+_REGEN = 'Regenerar tras cada cambio: python herramientas/generar_agenda.py'
+
+
+def leyenda_fuente(n):
+    """Leyenda compartida de las hojas Agenda y Cuadro (H15 ronda 3: un solo texto)."""
+    return (f'Fuente única: horarios_ocupados.md ({n} bloques) — generada '
+            f'{datetime.date.today().isoformat()}. {_REGEN}')
 INI = 7 * 60
 FIN = 23 * 60
-DIAS = ['LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB']
+DIAS = DIAS_COD   # unica tabla de dias del proyecto (horarios.py)
 
 
-def f(m):
-    return f'{m // 60}:{m % 60:02d}'
-
-
-def main():
-    paso = int(sys.argv[1]) if len(sys.argv) > 1 else 30
+def main(argv=None):
+    """argv: secuencia de argumentos CLI (default None = sin argumentos, paso 30).
+    Ronda 4 E3: acepta argv para que el pipeline la importe en vez de lanzar un subprocess
+    (antes leia sys.argv adentro y el import con otro argv no era posible)."""
+    argv = list(argv) if argv is not None else []
+    paso = int(argv[0]) if argv else 30
     salida = os.path.join(RAIZ, 'horarios_ocupados.xlsx' if paso == 30 else f'horarios_ocupados_{paso}min.xlsx')
     fr, n, ruta = leer_franjas_ocupadas()
     wb = openpyxl.Workbook()
@@ -41,9 +50,7 @@ def main():
 
     ws['A1'] = 'AGENDA SEMANAL DEL DOCENTE (bloques ocupados con ubicación)'
     ws['A1'].font = Font(bold=True, size=13)
-    ws['A2'] = (f'Fuente única: horarios_ocupados.md ({n} bloques) — generada '
-                f'{datetime.date.today().isoformat()}. '
-                'Regenerar tras cada cambio: python herramientas/generar_agenda.py')
+    ws['A2'] = leyenda_fuente(n)
     ws['A2'].font = Font(italic=True, size=9)
 
     ws.cell(row=4, column=1, value='Hora').font = Font(bold=True)
@@ -73,8 +80,9 @@ def main():
         for j in range(2, 8):
             cc = ws.cell(row=fila, column=j)
             cc.border = borde
-            if escuela_en(j - 2, m) is not None:
-                cc.value = escuela_en(j - 2, m)
+            ocup = escuela_en(j - 2, m)   # H15 ronda 3: una llamada, antes dos
+            if ocup is not None:
+                cc.value = ocup
                 cc.fill = fill
                 cc.font = Font(size=8, bold=True)
                 n_celdas += 1
@@ -112,9 +120,7 @@ def main():
     ws2 = wb.create_sheet('Cuadro')
     ws2['A1'] = 'Horarios ocupados del docente'
     ws2['A1'].font = Font(bold=True, size=13)
-    ws2['A2'] = (f'Fuente única: horarios_ocupados.md ({n} bloques) — generada '
-                 f'{datetime.date.today().isoformat()}. Regenerar tras cada cambio: '
-                 'python herramientas/generar_agenda.py')
+    ws2['A2'] = leyenda_fuente(n)
     ws2['A2'].font = Font(italic=True, size=9)
     for j, h in enumerate(('Día', 'Horario', 'Escuela'), start=1):
         c = ws2.cell(row=4, column=j, value=h)
@@ -140,8 +146,7 @@ def main():
     # hoja 3: distancias desde el domicilio a las escuelas que alimentan el tiempo ocupado.
     # REGLA (usuario 2026-12-17): esta hoja mantiene relacion automatica con las escuelas del
     # md (se deriva de fr + escuelas_coords.json; si una escuela no tiene coords, fila con aviso).
-    import coords as _coords
-    datos = _coords.cargar()
+    datos = coords.cargar()
     dias_por_esc = {}
     bloques = {}
     for d in range(6):
@@ -152,7 +157,7 @@ def main():
     ws3['A1'] = 'Distancias del domicilio a las escuelas que alimentan el tiempo ocupado'
     ws3['A1'].font = Font(bold=True, size=13)
     ws3['A2'] = ('Derivada de horarios_ocupados.md + escuelas_coords.json (recargo urbano x2). '
-                 'Regenerar tras cada cambio: python herramientas/generar_agenda.py')
+                 + _REGEN)
     ws3['A2'].font = Font(italic=True, size=9)
     for j, h in enumerate(('Escuela', 'Días', 'Viajes/sem', 'Bloques', 'Distancia', 'Nominal', 'Ajustado'), start=1):
         c = ws3.cell(row=4, column=j, value=h)
@@ -161,7 +166,7 @@ def main():
         c.fill = fill
     fila3 = 5
     sin_coords = []
-    lat0, lng0 = _coords.DOMICILIO
+    lat0, lng0 = coords.domicilio(datos)
     for e in sorted(dias_por_esc):
         c1 = ws3.cell(row=fila3, column=1, value=e)
         c2 = ws3.cell(row=fila3, column=2, value=', '.join(sorted(dias_por_esc[e], key=DIAS.index)))
@@ -171,7 +176,7 @@ def main():
         if cc:
             k = haversine_km(lat0, lng0, cc['lat'], cc['lng'])
             c4 = ws3.cell(row=fila3, column=5, value=f'{k:.1f} km')
-            c5 = ws3.cell(row=fila3, column=6, value=f"{round(k / _coords.KM_POR_HORA * 60 + _coords.MIN_BASE)}'")
+            c5 = ws3.cell(row=fila3, column=6, value=f"{round(k / coords.KM_POR_HORA * 60 + coords.MIN_BASE)}'")
             c6 = ws3.cell(row=fila3, column=7, value=f"{traslado_min(k)}'")
         else:
             sin_coords.append(e)
@@ -181,7 +186,7 @@ def main():
             c.border = borde
         fila3 += 1
     ws3.cell(row=fila3 + 1, column=1,
-             value=f'{len(dias_por_esc)} escuelas · coordenadas: escuelas_coords.json · recargo urbano x{_coords.RECARGO_TRAFICO:g}')
+             value=f'{len(dias_por_esc)} escuelas · coordenadas: escuelas_coords.json · recargo urbano x{coords.RECARGO_TRAFICO:g}')
     ws3.cell(row=fila3 + 1, column=1).font = Font(italic=True, size=9)
     for col, w in zip('ABCDEFG', [10, 14, 10, 9, 11, 10, 10], strict=True):
         ws3.column_dimensions[col].width = w
@@ -194,7 +199,8 @@ def main():
     total = sum(b - a for franjas in fr.values() for a, b, _e in franjas)
     print(f'  ocupacion total: {total} minutos/semana')
     print(f'  hoja Distancias: {len(dias_por_esc)} escuelas ocupadas' + (f'; SIN coords: {", ".join(sin_coords)}' if sin_coords else ''))
+    return 0
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

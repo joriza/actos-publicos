@@ -1,0 +1,5 @@
+# Configuración mínima de ruff para herramientas/ (ronda 4 E4).
+# src declara herramientas/ como paquete first-party: los imports locales
+# (origen, coords, horarios, red, ...) van en su propio grupo separado de los
+# third-party (openpyxl), que es la convención que ya usa todo el proyecto.
+src = ["herramientas"]

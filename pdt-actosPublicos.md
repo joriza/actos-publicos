@@ -1,3 +1,23 @@
+# Prompt para verificcion 
+
+Analice profundamente el proyecto, para verificar que se respeta el patron DRY y en busqueda de posibles optimizaciones al ptoyecto en general
+
+# Prompt de cierre
+
+pushee a remoto, documente todo lo necesario, cierre acá, voy a limpiar contexto.
+
+# 1. Auditoría puntual (la más común):
+
+«Auditá el diseño de software del proyecto en modo lectura: SOLID/GRASP, acoplamiento entre módulos, manejo de errores, nombrado, complejidad y testabilidad. Hallazgos ordenados por impacto con evidencia path:línea y corrección propuesta, sin modificar código.»
+
+# 2. Auditoría con plan de corrección (recomendada para tu proyecto):
+
+«Auditá el diseño de software (principios SOLID/GRASP, arquitectura y acoplamiento, manejo de errores, testabilidad, consistencia). Entregá hallazgos ordenados por  impacto con evidencia y, para cada uno, indicá si conviene implementarlo, descartarlo con justificación o solo documentarlo — igual que las rondas DRY anteriores. Sin tocar código hasta que confirme etapas.»
+
+
+
+
+
 Está bien el cuadro y guardarlo en archivo.
 Una ligera correccion. Las sesiones deben tener los datos en orden cronológico por dia de la semana, y a igual dia por horario.
 Por ejemplo el grupo 9026+9029 la sesion debe ser
@@ -264,7 +284,41 @@ Bandas de distancia al domicilio: verde / ámbar / rojo (montos a definir al esp
 Las bandas serían 3, 5 y 7 km
 de no ser así modificarlas creo que es barato.
 
+
+¿Confirmo y escribo todo el paquete en reglas.md como sección piloto (filosofía, 4 factores con jerarquía, órdenes 1 y 2, reemplazo de débiles, bandas 3/5/7, radio 1.550m, tablero de situaciones de revista)? Sin tocar el pipeline.
+
+Las bandas, me han aclarado algunas situaciones, que no veía facilmente "a ojo", pero me encuentro con otra condicion que no es facil de colocar en numeros, la accesibilidad desde mi domicilio no es igual hacia todos lados a la redonda. Si pondero distancia y accesibilidad.
+Por ejemplo DM0458 debería ser Ambar.
+pero MS0071 y MS0082 deberían ser Rojo.
+Pero MS0006 que está en una zona que normalmente colocaría en rojo, debe ser ambar, porque está lo suficientemente cerca, para compensar su mediana accesibilidad.
+
+
+Para las escuelas excluidas manualmente se migran a bandas.
+Y las que no tienen coordenadas, quedan excluidas, hasta que tengan coordenadas o hasta que las excluya manualmente otra vez.
+Luego de esos cambios la exclusion manual pasa a tener un punto cero de exclusion.
+
+Me gusta que no haya escuelas excluidas por defecto, depende de otras condiciones.
+
+Me gusta que cada cada excluida pasa a ser clasificada por su banda base.
+Consulta. Que diferencia tienen en el tratamiento las de 5 a 7 km de las de mas de 7km
+
+F. El edificio hereda la situacion de revista mas fuerte del curso tomado en ese edificio, que es transitivos desde el o los cursos tomados. Sería opcion F2
+Aunque el gradiente pueda indicar menor o igual a dos, el minimo aplicable es menor o igual a 2, para cualquier caso que sea menor. En sintesis, por al menos 2 hs sino no me interesa.
+analice zonas grises o ambiguedades.
+
 -
 
- ¿Confirmo y escribo todo el paquete en reglas.md como sección piloto (filosofía, 4 factores con jerarquía, órdenes 1 y 2, reemplazo de débiles, bandas 3/5/7, radio 1.550m, tablero de situaciones de revista)? Sin tocar el pipeline.
+Cree una nueva rama para evaluar la mejor forma de trabajar con otro proyecto, con el que tiene algunos puntos en común
+En este proyecto, el acto publico llamado "Destino Definitivo" es la segunda etapa del proceso para titularizar una cantidad de horas, actualmente asignadas a un curso, se realiza durante algunos días a fin de año, luego. Luego, antes del inicio del siguiente ciclo lectivo se realiza uno muy similar, que se llama "Titular Interino" que es la primera etapa para titularizar horas.
+Este otro proyecto, se la denomina "APD".
+Se realizan durante todo el año, suelen ser de una cantidad mucho menor de cursos, pero todos los días hay ofertas.
+El origen de los datos,  proviene de otra fuente, que no es una hoja de google, es una api, contiene en escencia los mismos datos y algunos pocos datos adicionales.
+Tambien las asignaturas a revisar son muchas mas, Yo le pasaré la lista. Las ofertas tiene fecha de finalizacion que es variable, puede ser al dia siguiente, o dentro de una semena, esta fecha la informan los datos de entrada para cada curso de la oferta.
+El punto donde se produce lo que llamo "punto de contacto" es que el embudo y toda la logica de seleccion de elegibles, es la misma.
+Necesito que me ayude a decidir si me conviene tener 2 proyectos con una parte en comun o 2 datos origen para 2 "actos publicos" de concurso de oferentes.
+Para este otro proyecto me interesa guardar los datos cada vez que se realiza la ingesta de informacion, porque algun dato de fecha anterior puede cambiar algunos de sus atributos, y puede requerir un tratamiento distinto que en el proyecto acutal es innecesario.
+En sintesis, similitudes y diferencias.
+1- Origen de datos de distinto tipo de fuente con casi los mismos datos, al que le sobran datos no le importa, porque no los utiliza para su propio análisis.
+2- Criterios para seleccionar los elegibles, es el mismo, aunque su presentacion al usuario, al menos ahora es distinta.
+3- La salida del proceso actual queda en diversos archivos excel. En este nuevo proyecto, como es mas dinámico, es necesario guardar el historial.
 
