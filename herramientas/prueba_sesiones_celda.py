@@ -91,6 +91,7 @@ assert (
 )  # sin anio-sufijo: queda el resto crudo (valida el pipeline)
 assert tag_de_origen("foo.xlsx") == "foo.xlsx"
 
+
 # --- bookkeeping de cargar_origen sobre la fuente unica (ronda 5, probe del verificador) ---
 def _walk(celdas):
     ses, dudosos, leg, dud, marc, cur = [], [], set(), set(), [], False
@@ -99,8 +100,10 @@ def _walk(celdas):
         ses.extend((d, a, b) for a, b in buenas)
         if estado == "sin_dato":
             continue
-        if estado in ("sin_digitos", "ok"):
+        if estado == "ok":  # JD-J-002: legible = sesion valida
             leg.add(d)
+        elif estado == "sin_digitos":
+            pass  # texto sin horario: reparable, ni legible ni dudoso
         else:
             # el pipeline expande UNA ENTRADA POR RANGO MALO (forma original del 5to elemento
             # de dudosos, tupla (a,b)); el texto de ValueError viaja como una sola entrada str
@@ -115,10 +118,14 @@ def _walk(celdas):
 
 
 assert _walk([""]) == ([], [], set(), set(), [], False)  # vacia: ni legible ni dudosa
-assert _walk(["sin clase"]) == ([], [], {0}, set(), [], False)  # sin digitos: legible
-_b, _d, _l, _dd, _m, _c = _walk(["18:30-19:05 23:30-25:00"])  # mixta: validas + dia dudoso
+assert _walk(["sin clase"]) == ([], [], set(), set(), [], False)  # JD-J-002: sin digitos = reparable, NO legible
+_b, _d, _l, _dd, _m, _c = _walk(
+    ["18:30-19:05 23:30-25:00"]
+)  # mixta: validas + dia dudoso
 assert _b == [(0, 1110, 1145)] and _dd == {0} and _c and _l == set()
-assert _d == [(1410, 1500)], _d  # una entrada por rango malo, tupla como el pipeline original
+assert _d == [(1410, 1500)], (
+    _d
+)  # una entrada por rango malo, tupla como el pipeline original
 assert "impares" in _walk(["18:30 y mas"])[1][0]
 
 print("regresion de fuentes unicas de la ronda 5 OK")

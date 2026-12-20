@@ -26,8 +26,13 @@ def aplicar_correcciones(ref, dias_legibles):
     manda la planilla y la correccion se AVISA como ignorada en pantalla (el usuario decide
     aplicarla — quitando el aviso — o eliminar la correccion).
 
-    ref: referencia del curso. dias_legibles: iterable de indices de dia (0=LUN..5=SAB) con
-    sesion parseada sin dudo. Devuelve (aplicables, ignorados):
+    ref: referencia del curso. dias_legibles: iterable de indices de dia (0=LUN..5=SAB)
+    con sesion parseada y valida. DEFINICION UNICA DE 'LEGIBLE' (JD-J-002, unificacion
+    judgment day ronda 1): legible es SOLO un dia con sesion parseada y en rango ('ok' de
+    sesiones_de_celda); un dia con texto sin horario ('sin_digitos') o vacio ('sin_dato')
+    es REPARABLE por la correccion, igual criterio en el pipeline y en el consolidado (antes
+    el pipeline contaba sin_digitos como legible y divergia del consolidado). Devuelve
+    (aplicables, ignorados):
       aplicables: dict {indice_de_dia: [(inicio, fin), ...]} a reemplazar en el dia;
       ignorados:  lista de indices de dia cuya correccion se ignora (dia legible).
     pipeline_asignatura.py y consolidar.py aplican el resultado cada uno a su estructura

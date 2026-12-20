@@ -202,12 +202,23 @@ def _avisar_agenda_y_consolidado():
             )
             from generar_agenda import main as generar_agenda_main
 
-            r = generar_agenda_main([])
-            if r != 0:
+            # JD-J-001 (judgment day ronda 1): degradar con aviso y CONTINUAR con la agenda
+            # vieja: generar_agenda.main devuelve int, y su wb.save lanza PermissionError si
+            # el Excel del usuario tiene la agenda abierta (antes el fallo mataba la corrida
+            # y la rama de error usaba r.returncode sobre un int, residuo del subprocess).
+            try:
+                r = generar_agenda_main([])
+            except OSError as e:
                 print(
-                    f"aviso: la agenda no se pudo regenerar (¿Excel abierto con el archivo? exit {r.returncode}); "
+                    f"aviso: la agenda no se pudo regenerar (¿Excel abierto con el archivo? {type(e).__name__}: {e}); "
                     "correla a mano con: python herramientas/generar_agenda.py"
                 )
+            else:
+                if r != 0:
+                    print(
+                        f"aviso: la agenda no se pudo regenerar (¿Excel abierto con el archivo? exit {r}); "
+                        "correla a mano con: python herramientas/generar_agenda.py"
+                    )
     if os.path.exists(CONSOLIDADO) and _ORIGENES_WEB:
         _viejos = [
             os.path.basename(f)
@@ -380,9 +391,14 @@ def cargar_origen(archivo):
             ses.extend((d, a, b) for a, b in buenas)
             if estado == "sin_dato":
                 continue  # celda vacia: ni legible ni dudosa
-            if estado in ("sin_digitos", "ok"):
-                dias_legibles.add(d)  # texto sin horario u ok: dia legible
-            elif isinstance(estado, str):  # ValueError de hm_celdas: una entrada con su texto
+            if estado == "ok":
+                dias_legibles.add(d)  # JD-J-002: legible = sesion parseada y valida
+            elif estado == "sin_digitos":
+                pass  # texto sin horario: reparable por la correccion, ni legible ni dudoso
+                # (unificacion judgment day ronda 1, mismo criterio que consolidar)
+            elif isinstance(
+                estado, str
+            ):  # ValueError de hm_celdas: una entrada con su texto
                 dudosos.append((r[0], pid_cod, dias[d], str(c), estado))
                 dias_dudosos.add(d)
                 marcados_ilegibles.append(ref)
