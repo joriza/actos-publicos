@@ -112,7 +112,9 @@ def asegurar_origen_fresco(archivo):
     """Si el origen es una planilla Google local mas vieja que MAX_HORAS (o FORZAR_WEB=1),
     la re-descarga y aplana con actualizar_origenes_web.py. Devuelve la edad en horas."""
     nivel = nivel_web_de(archivo)
-    if not nivel:  # origen no-web (historico, consolidado, _simu): sin chequeo de frescura
+    if (
+        not nivel
+    ):  # origen no-web (historico, consolidado, _simu): sin chequeo de frescura
         return None
     edad_h = (time.time() - os.path.getmtime(archivo)) / 3600
     if edad_h <= MAX_HORAS and not os.environ.get("FORZAR_WEB"):
@@ -380,8 +382,16 @@ def cargar_origen(archivo):
                 continue  # celda vacia: ni legible ni dudosa
             if estado in ("sin_digitos", "ok"):
                 dias_legibles.add(d)  # texto sin horario u ok: dia legible
-            else:
+            elif isinstance(estado, str):  # ValueError de hm_celdas: una entrada con su texto
                 dudosos.append((r[0], pid_cod, dias[d], str(c), estado))
+                dias_dudosos.add(d)
+                marcados_ilegibles.append(ref)
+                dudoso_curso = True
+            else:  # fuera de rango: UNA ENTRADA POR RANGO MALO, forma original del 5to elemento
+                # (tupla (a,b), ver diagnostico P0-1; restaurado tras la ronda 5 a pedido del
+                # verificador: la salida preexistente del comando no cambia sin pedido)
+                for ab in estado:
+                    dudosos.append((r[0], pid_cod, dias[d], str(c), ab))
                 dias_dudosos.add(d)
                 marcados_ilegibles.append(ref)
                 dudoso_curso = True

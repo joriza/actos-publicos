@@ -73,16 +73,52 @@ assert buf.getvalue() == (
 # --- convencion de nombres de origenes (T25): parseo y construccion con una sola tabla ---
 assert nivel_web_de("entradas/DD-Secundaria-Google-2026.xlsx") == "Secundaria"
 assert nivel_web_de("DD-Adultos-Google-2026.xlsx") == "Adultos"
-assert nivel_web_de("entradas/DD-Secundaria-2026.xlsx") is None          # historico: no es web
-assert nivel_web_de("DD-Secundaria-Google-2026_simu.xlsx") is None       # sufijo fuera de convencion
+assert nivel_web_de("entradas/DD-Secundaria-2026.xlsx") is None  # historico: no es web
+assert (
+    nivel_web_de("DD-Secundaria-Google-2026_simu.xlsx") is None
+)  # sufijo fuera de convencion
 assert nivel_web_de("consolidado.xlsx") is None
 assert nombre_origen_web("Secundaria", 2026) == "DD-Secundaria-Google-2026.xlsx"
-assert nombre_origen_web("Adultos", "20??*") == "DD-Adultos-Google-20??*.xlsx"  # patron de glob
+assert (
+    nombre_origen_web("Adultos", "20??*") == "DD-Adultos-Google-20??*.xlsx"
+)  # patron de glob
 assert tag_de_origen("DD-Secundaria-2026.xlsx") == "secundaria"
 assert tag_de_origen("DD-Adultos-Google-2026.xlsx") == "adultos-google"
 assert tag_de_origen("DD-Secundaria-Google-2026.xlsx") == "secundaria-google"
 assert tag_de_origen("DD-Secundaria-2026_simu.xlsx") == "secundaria"
-assert tag_de_origen("DD-Adultos-2026-ant.xlsx") == "adultos-2026-ant.xlsx"     # sin anio-sufijo: queda el resto crudo (valida el pipeline)
+assert (
+    tag_de_origen("DD-Adultos-2026-ant.xlsx") == "adultos-2026-ant.xlsx"
+)  # sin anio-sufijo: queda el resto crudo (valida el pipeline)
 assert tag_de_origen("foo.xlsx") == "foo.xlsx"
+
+# --- bookkeeping de cargar_origen sobre la fuente unica (ronda 5, probe del verificador) ---
+def _walk(celdas):
+    ses, dudosos, leg, dud, marc, cur = [], [], set(), set(), [], False
+    for d, c in enumerate(celdas):
+        buenas, estado = sesiones_de_celda(c)
+        ses.extend((d, a, b) for a, b in buenas)
+        if estado == "sin_dato":
+            continue
+        if estado in ("sin_digitos", "ok"):
+            leg.add(d)
+        else:
+            # el pipeline expande UNA ENTRADA POR RANGO MALO (forma original del 5to elemento
+            # de dudosos, tupla (a,b)); el texto de ValueError viaja como una sola entrada str
+            if isinstance(estado, str):
+                dudosos.append(estado)
+            else:
+                dudosos.extend(estado)
+            dud.add(d)
+            marc.append(1)
+            cur = True
+    return ses, dudosos, leg, dud, marc, cur
+
+
+assert _walk([""]) == ([], [], set(), set(), [], False)  # vacia: ni legible ni dudosa
+assert _walk(["sin clase"]) == ([], [], {0}, set(), [], False)  # sin digitos: legible
+_b, _d, _l, _dd, _m, _c = _walk(["18:30-19:05 23:30-25:00"])  # mixta: validas + dia dudoso
+assert _b == [(0, 1110, 1145)] and _dd == {0} and _c and _l == set()
+assert _d == [(1410, 1500)], _d  # una entrada por rango malo, tupla como el pipeline original
+assert "impares" in _walk(["18:30 y mas"])[1][0]
 
 print("regresion de fuentes unicas de la ronda 5 OK")
