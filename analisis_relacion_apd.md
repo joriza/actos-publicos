@@ -56,6 +56,53 @@ El **embudo de elegibilidad es el mismo**: P0-P3 (legibilidad → ocupación/cie
 - **Más asignaturas**: la lista la aportará el usuario; el embudo es por-assignatura (`procesar(code, ...)`), escala sin cambios de reglas.
 - **Historial**: capa de APD; el dominio común debe ser **puro** (datos de entrada → elegibles/combinaciones), sin efectos de escritura, para que la persistencia quede en cada proyecto.
 
+## Forma del paquete común (análisis 2026-12-20)
+
+### Qué es el dominio común (y qué no)
+
+El paquete es **solo lógica pura de elegibilidad**: entra dato normalizado, sale decisión trazable. No incluye ingesta (parser Google / scraper API), ni persistencia (SQLite, vivos Excel), ni presentación.
+
+**Contenido migrable** (desde ActosPublicos, ya con tests):
+
+| Módulo del paquete | Origen actual | Nota |
+|---|---|---|
+| `modelo` | NamedTuples de `pipeline_asignatura.py` | `Curso` normalizado con **campos extra opcionales** (`fecha_fin`, …): lo que sobra no se usa pero no se pierde (requisito APD) |
+| `franjas` | `horarios.py` | sesiones de celda, solapes, hueco, separación mínima — ya puro |
+| `traslados` | lógica de `coords.py` | haversine, gap_min, banda_efectiva, rehabilita_via_ancla, zona_ancla — **lógica sí, datos no**: `escuelas_coords.json` se inyecta como parámetro |
+| `filtro` | `filtrar_p2` / `filtrar_p3` + política de ocupación | P2/P3 con causas tipadas (`causas.py` → enum, alineado con el refactor de excepciones de apd-scrap) |
+| `combinaciones` | `par_viable`, `compat`, `np_por_dia`, `n_empalmes`, `generar_catalogo` | determinista, ya separado de openpyxl |
+| `correcciones` | `correcciones.py` | mecanismo común, **datos por proyecto** |
+| tests | `prueba_regla_ocupacion.py`, `prueba_sesiones_celda.py` | migran con el código |
+
+**Queda en cada proyecto**: ActosPublicos conserva `origen.py` (parser Google), `actualizar_origenes_web.py`, `escribir_vivo`/agenda/consolidar. apd-scrap conserva scraper, SQLite (historial), exporters, CLI.
+
+### Reglas de diseño del paquete
+
+1. **Puro**: sin I/O, sin Excel, sin SQLite; franjas, coords y config inyectadas.
+2. **Contrato explícito**: dataclass de entrada con passthrough de campos extra; salida = elegibles + caídas con causa + combinaciones, en datos planos (serializables a JSON).
+3. **Determinista y 100% unit-testable**; los tests viajan con el paquete.
+4. **Versionado semver + tags + changelog**: las reglas cambian seguido (piloto de bandas, MS0007/DM0461) y ambos proyectos fijan versión.
+
+### Opciones de hosting evaluadas
+
+| Opción | Pros | Contras | Veredicto |
+|---|---|---|---|
+| **A. Subpaquete instalable dentro de apd-scrap** | 2 repos solo; coherente con "base = apd-scrap"; apd-scrap ya es paquete formal (pyproject) — el embudo se exporta como workspace/subpaquete con tag propio | versionar requiere disciplina de tags | **RECOMENDADA** |
+| B. Tercer repo `embudo-actos` | ownership y versionado más limpios | tercer repo para mantener, para uso personal | alternativa si aparecen más consumidores |
+| C. Submódulo git | sin tercer repo | fricción crónica (detached HEAD, sync) | descartada |
+| D. Copia vendor + script de sync | cero | divergencia encubierta (= opción C del análisis anterior) | descartada |
+
+### Recomendación
+
+**Opción A**: `embudo_actos/` como subpaquete instalable en el repo de apd-scrap, con tag y changelog propios; ActosPublicos lo consume (`pip install -e` local, o `git+…@vX` en máquina remota). Si más adelante aparece un tercer consumidor, promover a repo propio es mecánico.
+
+### Orden de migración
+
+1. Terminar el refactor de apd-scrap (en curso).
+2. Extraer el paquete con sus tests dentro de apd-scrap; CI/verificación verde.
+3. ActosPublicos consume el paquete, elimina los módulos duplicados y valida con **verificación diferencial 0 diff** contra los vivos vigentes.
+4. APD consume el mismo paquete sobre la ingesta API con historial.
+
 ## Pendientes (orden del usuario)
 
 1. Terminar el refactor de apd-scrap (separación de responsabilidades).
@@ -66,3 +113,4 @@ El **embudo de elegibilidad es el mismo**: P0-P3 (legibilidad → ocupación/cie
 
 - L1 (2026-12-20): análisis inicial — comparación DD vs. apd-scrap, tres opciones, decisión B (dominio común, base apd-scrap).
 - L2 (2026-12-20): corrección del usuario — «Titular Interino tiene origen como Destino Definitivo, es apd el que tiene un origen de datos distinto». TI es una corrida del mismo embudo con origen Google, no el proyecto APD. Sección "Los actos públicos" reescrita como "Los tres procesos" (DD, TI, APD).
+- L3 (2026-12-20): análisis de la forma del paquete común — contenido migrable, reglas de diseño (pureza, contrato, semver), hosting recomendado: subpaquete instalable `embudo_actos/` en apd-scrap, orden de migración en 4 pasos.
