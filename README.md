@@ -359,6 +359,30 @@ devolver salidas mal etiquetadas. Es fail-fast a propósito.
   El `python` default del PATH (3.14) NO tiene openpyxl.
 - Lint: `ruff` (convención de imports ordenados I001 activa).
 
+### Fuentes únicas de la ronda 4 (2026-12-19)
+
+Auditoría DRY ronda 4: los últimos puntos duplicados quedaron unificados.
+
+- **Solape y hueco entre franjas**: `horarios.solapan(a1,b1,a2,b2)` y `horarios.hueco(...)`
+  son los únicos predicados del proyecto (antes repetidos en `compat`, P3, `rehabilita_via_
+ancla` y `n_empalmes` del pipeline). Dos franjas que se tocan borde a borde NO se solapan.
+- **Traslado mínimo entre escuelas**: `MISMO_EDIFICIO`, `CERCANIAS`, `gap_min()` y `grupo_de()`
+  viven en `coords.py` (datos de geografía junto a banda/zona), no en el pipeline.
+- **PID de asignatura**: `origen.pid_de_celda(valor, fallback_crudo=False)` — única regex;
+  la política ante celda sin paréntesis la declara cada consumidor (pipeline: texto crudo
+  + upper propio; consolidar: ''). La divergencia es visible, no silenciosa.
+- **Red**: `red.curl(args)` es la única vía de curl (subprocess) del proyecto; la usan
+  `coords.resolver_enlace` y `actualizar_origenes_web.principal`.
+- **Importabilidad total**: `actualizar_origenes_web.principal(argv)` (rc 0/1, errores a
+  stderr) y `generar_agenda.main(argv)` aceptan argumentos y devuelven código de salida; el
+  pipeline los llama por import (agenda con import diferido) en vez de `subprocess` — sin
+  proceso nuevo ni re-import de openpyxl por corrida. La validación de descarga reusa el
+  workbook que abre (`abrir_xlsx_valido_bytes`): los mismos bytes pasan de 3 parses a 2.
+- **Memoización ampliada**: `traslado_txt` se suma a `banda_efectiva`/`zona_ancla` (mismo
+  criterio de identidad de datos). El lote ALL usa índice O(1) por PID (`_indexar_por_pid`).
+- **`.ruff.toml`**: `src = ["herramientas"]` declara el paquete first-party; la convención
+  de imports del proyecto (grupo local separado) queda válida sin tocar imports.
+
 ## Pendientes generales
 
 - Traslados por par de sedes: parcialmente resuelto (coords cargadas; excepciones `CERCANIAS` con
