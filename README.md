@@ -383,6 +383,29 @@ ancla` y `n_empalmes` del pipeline). Dos franjas que se tocan borde a borde NO s
 - **`.ruff.toml`**: `src = ["herramientas"]` declara el paquete first-party; la convención
   de imports del proyecto (grupo local separado) queda válida sin tocar imports.
 
+### Fuentes únicas de la ronda 5 (2026-12-20, verificación independiente + judgment day APPROVED)
+
+- **Criterio de parseo por celda**: `horarios.sesiones_de_celda(c)` es la única fuente de
+  la secuencia tiene_digitos → hm_celdas → rango_valido, con estados 'sin_dato' / 'sin_
+digitos' / 'ok' / detalle de ilegible. `normalizar_dia` y `pipeline.cargar_origen` la
+  consumen (bookkeeping de dudosos/legibles preservado, incl. una entrada por rango malo).
+  Regresión permanente: `herramientas/prueba_sesiones_celda.py`.
+- **Clasificación roja > cierre**: `origen.clasificacion_base(es_roja, docente)` unifica el
+  orden; el vocabulario de salida sigue siendo de cada consumidor (causas técnicas vs Title
+  Case, decisión documentada).
+- **Aviso de corrección ignorada**: `correcciones.avisar_correcciones_ignoradas(ref, dias)`
+  — texto único compartido por pipeline y consolidar (antes duplicado verbatim).
+- **Política de 'día legible' unificada** (judgment day JD-J-002): legible = solo sesion
+  parseada y válida ('ok'); texto sin horario ('sin_digitos') y celda vacía son REPARABLES
+  por la corrección, igual criterio en pipeline y consolidar (antes divergían).
+- **Degradación de la agenda** (judgment day JD-J-001): si la regeneración automática falla
+  (p.ej. Excel abierto con `horarios_ocupados.xlsx` → PermissionError), el pipeline avisa y
+  CONTINÚA con la agenda vieja en vez de abortar la corrida.
+- **Convención de nombres de orígenes**: `origen.nivel_web_de()`, `tag_de_origen()` y
+  `nombre_origen_web()` son la única fuente de `DD-<Nivel>-Google-<anio>.xlsx` (parseo del
+  nivel, tag de salida, construcción del nombre y del patrón de glob). Antes vivía en tres
+  lugares (regex de tag del pipeline, frescura web, f-strings de `actualizar_origenes_web`).
+
 ## Pendientes generales
 
 - Traslados por par de sedes: parcialmente resuelto (coords cargadas; excepciones `CERCANIAS` con
