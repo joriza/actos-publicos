@@ -2,13 +2,19 @@
 
 Rama: `261219-analisis-relacion-fusion` · Fecha: 2026-12-20 · Estado: análisis, sin cambios de código.
 
-## Los dos actos públicos
+## Los tres procesos
 
-| | ActosPublicos (este repo) | apd-scrap |
+Hay **dos etapas de acto público** y **un flujo continuo distinto**:
+
+1. **Destino Definitivo (DD)** — ActosPublicos, fin de año.
+2. **Titular Interino (TI)** — primera etapa, antes del inicio del ciclo lectivo. **Mismo tipo de origen que DD** (hoja Google DD): es el mismo embudo sobre otra corrida del acto.
+3. **APD** — proyecto `apd-scrap`: ofertas **durante todo el año**, origen **API REST** distinto.
+
+| | ActosPublicos (este repo: DD y TI) | apd-scrap (APD) |
 |---|---|---|
-| Acto | **Destino Definitivo** (DD): 2ª etapa de titularización, algunos días a fin de año | **Titular Interino** (1ª etapa) y ofertas diarias: **todo el año** |
+| Acto | DD (fin de año) y TI (pre-ciclo lectivo) | ofertas diarias, **todo el año** |
 | Volumen | muchos cursos por corrida, pocas corridas | pocas ofertas por día, **ofertas todos los días** |
-| Origen | hojas Google `DD-*-Google-<anio>.xlsx` (aplanadas, cache local 6 hs) | **API REST** oficial ABC (`apd.oferta.encabezado`), con datos adicionales |
+| Origen | hojas Google `DD-*-Google-<anio>.xlsx` (aplanadas, cache local 6 hs) — **mismo origen para DD y TI** | **API REST** oficial ABC (`apd.oferta.encabezado`), con datos adicionales |
 | Asignaturas | lista acotada | **muchas más** (lista a definir por el usuario) |
 | Vigencia por curso | el acto se congela en la corrida | **fecha de finalización variable** (desde el día siguiente a ~una semana), informada por la API por curso |
 | Salida | Excels "vivos" estáticos (`salidas/27DD_*`) | Excel/JSON de export + **historial en SQLite** |
@@ -55,3 +61,8 @@ El **embudo de elegibilidad es el mismo**: P0-P3 (legibilidad → ocupación/cie
 1. Terminar el refactor de apd-scrap (separación de responsabilidades).
 2. Usuario aporta la lista de asignaturas de APD.
 3. Definir forma del paquete común y plan de extracción.
+
+## Log
+
+- L1 (2026-12-20): análisis inicial — comparación DD vs. apd-scrap, tres opciones, decisión B (dominio común, base apd-scrap).
+- L2 (2026-12-20): corrección del usuario — «Titular Interino tiene origen como Destino Definitivo, es apd el que tiene un origen de datos distinto». TI es una corrida del mismo embudo con origen Google, no el proyecto APD. Sección "Los actos públicos" reescrita como "Los tres procesos" (DD, TI, APD).
