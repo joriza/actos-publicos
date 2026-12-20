@@ -57,4 +57,6 @@ if fallas:
         print(" -", f)
     sys.exit(1)
 
-print(f"GREEN: parser v3 OK ({len(CASOS_OK)} legibles + {len(CASOS_ILEGIBLES)} ilegibles + bordes)")
+print(
+    f"GREEN: parser v3 OK ({len(CASOS_OK)} legibles + {len(CASOS_ILEGIBLES)} ilegibles + bordes)"
+)

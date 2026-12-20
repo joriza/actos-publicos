@@ -158,7 +158,9 @@ chequear(
 pub = oferta(1, "Publicada", "E1", lunes=[[8 * MIN, 9 * MIN]])
 otra = oferta(2, "Aprobada", "E2", martes=[[8 * MIN, 9 * MIN]])
 e, c = correr([pub, otra], {A}, respetar_estado=True)
-chequear("estado respeta Publicada", [o.ige for o in e] == [1], f"e={[o.ige for o in e]}")
+chequear(
+    "estado respeta Publicada", [o.ige for o in e] == [1], f"e={[o.ige for o in e]}"
+)
 e, c = correr([pub, otra], {A}, respetar_estado=False)
 chequear(
     "simulacion ignora estado",

@@ -25,7 +25,10 @@ res = subprocess.run(
     capture_output=True,
     text=True,
     check=True,
-    env={"PYTHONPATH": ".", "SYSTEMROOT": __import__("os").environ.get("SYSTEMROOT", "")},
+    env={
+        "PYTHONPATH": ".",
+        "SYSTEMROOT": __import__("os").environ.get("SYSTEMROOT", ""),
+    },
 )
 # la simulacion de referencia reporta por stderr
 salida = res.stderr or res.stdout
@@ -38,9 +41,7 @@ for ln in salida.splitlines():
         continue
     m2 = re.match(r"\s+(\d+)\s+\S+\s+\[(.+)\]", ln)
     if m2 and seccion_caidas:
-        ref_c[int(m2.group(1))] = {
-            c.strip().strip("'") for c in m2.group(2).split(",")
-        }
+        ref_c[int(m2.group(1))] = {c.strip().strip("'") for c in m2.group(2).split(",")}
         continue
     if not seccion_caidas:
         m = re.match(r"\s+(\d+)\s+\S+$", ln)
