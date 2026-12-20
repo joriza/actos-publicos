@@ -16,6 +16,7 @@ minuscula, tecnicas, de este modulo) y el consolidado (estados Title Case: 'Cubi
 con estilos distintos: el vivo es el menu tecnico de decision y el consolidado es resumen
 humano de verificacion. NO unificar sin orden directa del usuario.
 """
+
 CORRECCIONES = {9026: {0: [(1110, 1145)]}}
 
 
@@ -50,5 +51,7 @@ def avisar_correcciones_ignoradas(ref, dias_ignorados):
     del aviso al usuario. dias_ignorados: textos de dia ya formateados por el consumidor
     ('LUN' en el pipeline, 'Lunes 18:30-19:05' en el consolidado)."""
     if dias_ignorados:
-        print(f'aviso: correccion ref {ref} ignorada en {", ".join(dias_ignorados)}: el dia tiene '
-              f'sesion legible y manda la planilla (quitar la correccion si debe aplicarse)')
+        print(
+            f"aviso: correccion ref {ref} ignorada en {', '.join(dias_ignorados)}: el dia tiene "
+            f"sesion legible y manda la planilla (quitar la correccion si debe aplicarse)"
+        )
