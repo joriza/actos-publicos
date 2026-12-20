@@ -118,7 +118,14 @@ def _walk(celdas):
 
 
 assert _walk([""]) == ([], [], set(), set(), [], False)  # vacia: ni legible ni dudosa
-assert _walk(["sin clase"]) == ([], [], set(), set(), [], False)  # JD-J-002: sin digitos = reparable, NO legible
+assert _walk(["sin clase"]) == (
+    [],
+    [],
+    set(),
+    set(),
+    [],
+    False,
+)  # JD-J-002: sin digitos = reparable, NO legible
 _b, _d, _l, _dd, _m, _c = _walk(
     ["18:30-19:05 23:30-25:00"]
 )  # mixta: validas + dia dudoso
