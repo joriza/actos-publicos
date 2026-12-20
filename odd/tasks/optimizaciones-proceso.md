@@ -47,6 +47,7 @@ Trabajo por etapas en rama `optimizaciones-proceso`, con confirmación del usuar
 
 - T23 — Fuente única del criterio de parseo por celda: `horarios.sesiones_de_celda(c)` única (tiene_digitos → hm_celdas → rango_valido, estados 'sin_dato'/'sin_digitos'/'ok'/detalle de ilegible); `normalizar_dia` reescrita sobre ella y `pipeline.cargar_origen` la consume (bookkeeping de dudosos/legibles preservado exacto, incl. día con texto sin dígitos = legible y celda vacía = ni legible ni dudoso). Test permanente `prueba_sesiones_celda.py`.
 - T24 — Fuentes únicas de clasificación y aviso: `origen.clasificacion_base(es_roja, docente)` (orden único roja > cierre, vocabulario de salida sigue siendo de cada consumidor) y `correcciones.avisar_correcciones_ignoradas(ref, dias)` (texto verbatim antes duplicado en pipeline y consolidar; consolidar pasa a un aviso único con nombre de día).
+- T25 — Fuente única de la convención de nombres de orígenes: `origen.nivel_web_de()` / `tag_de_origen()` / `nombre_origen_web()` (regex `RE_ORIGEN_WEB`/`RE_TAG_ORIGEN` movidas del pipeline; antes vivían en 3 lugares). Consumen: `_configurar` (el caso especial 'secundaria' era redundante: la derivación pura da lo mismo), `asegurar_origen_fresco` y las f-strings de destino/glob de `actualizar_origenes_web` (el anio acepta patrón de glob '20??*'). Test en `prueba_sesiones_celda.py`. [LISTA: diferencial vivo NTI 0 celdas y mismo nombre de archivo contra HEAD pre-T25, logs equivalentes, regresión y test ronda 5 verdes, imports OK]
 
 ## Log
 

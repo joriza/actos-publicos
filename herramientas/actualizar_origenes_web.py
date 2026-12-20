@@ -18,6 +18,7 @@ import openpyxl
 from openpyxl.cell.cell import MergedCell
 
 import red
+from origen import nombre_origen_web
 
 # enlaces vigentes (mantener en reglas.md tambien)
 ENLACES = {
@@ -72,9 +73,11 @@ def principal(argv):
             print(f'nivel desconocido: {nivel} (validos: {", ".join(ENLACES)})', file=sys.stderr)
             return 1
         # destino: si ya existe una copia local DD-<nivel>-Google-<anio>.xlsx se usa ESE nombre
-        # (el traspaso de año es solo renombrar/crear el archivo); si no, el año en curso
-        previos = sorted(glob.glob(f'entradas/DD-{nivel}-Google-20??*.xlsx'))
-        destino = previos[-1] if previos else f'entradas/DD-{nivel}-Google-{datetime.date.today().year}.xlsx'
+        # (el traspaso de año es solo renombrar/crear el archivo); si no, el año en curso.
+        # Convencion de nombres via origen.nombre_origen_web (fuente unica, ronda 5 T25):
+        # con anio '20??*' la misma funcion arma el patron de glob de los previos.
+        previos = sorted(glob.glob(os.path.join('entradas', nombre_origen_web(nivel, '20??*'))))
+        destino = previos[-1] if previos else os.path.join('entradas', nombre_origen_web(nivel, datetime.date.today().year))
         tmp = destino + '.tmp'
         url = f'{ENLACES[nivel]}/export?format=xlsx&gid=0'
         r = red.curl(['-o', tmp, url])   # helper unico de red (ronda 4 E4); sin captura: salida en pantalla

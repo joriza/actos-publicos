@@ -183,3 +183,33 @@ def origenes_vigentes():
 # consolidado: entrada comun/cache de ejecuciones (literal unica, H10: antes vivia en
 # consolidar.py y pipeline_asignatura.py por separado)
 CONSOLIDADO_XLSX = os.path.join(_RAIZ, "entradas", "DD-consolidado-2026.xlsx")
+
+# Convencion de nombres de los origenes (FUENTE UNICA, ronda 5 T25): los archivos de
+# entradas/ se llaman DD-<Nivel>-Google-<anio>.xlsx (descarga web, fuente de verdad) o
+# DD-<Nivel>-<anio>.xlsx (historico crudo), con sufijo opcional _simu. Antes la convencion
+# vivia en tres lugares (regex de tag del pipeline, frescura web del pipeline y las
+# f-strings de actualizar_origenes_web); un renombre rompia en silencio en cualquiera.
+RE_ORIGEN_WEB = re.compile(r"DD-([A-Za-z]+)-Google-20\d\d\.xlsx")
+RE_TAG_ORIGEN = re.compile(r"^DD-|-(20\d{2})(_simu)?\.xlsx$")
+
+
+def nivel_web_de(archivo):
+    """Nivel de un origen web ('DD-Secundaria-Google-2026.xlsx' -> 'Secundaria'); None si el
+    nombre no sigue la convencion web (historicos, consolidado, _simu: sin chequeo de
+    frescura, igual que el fullmatch que reemplaza)."""
+    m = RE_ORIGEN_WEB.fullmatch(os.path.basename(archivo))
+    return m.group(1) if m else None
+
+
+def nombre_origen_web(nivel, anio):
+    """Nombre de archivo de un origen web segun la convencion; el anio acepta un patron de
+    glob ('20??*') para que la busqueda de previos use la MISMA fuente (actualizar_origenes_web)."""
+    return f"DD-{nivel}-Google-{anio}.xlsx"
+
+
+def tag_de_origen(archivo):
+    """Tag de salida derivado del nombre del origen, sin mayusculas: 'DD-<Nivel>-<anio>.xlsx'
+    -> 'nivel', 'DD-<Nivel>-Google-<anio>.xlsx' -> 'nivel-google', _simu se ignora. Si el
+    nombre no tiene anio-sufijo, queda el resto crudo (p.ej. 'adultos-2026-ant.xlsx'); la
+    validacion y su error siguen siendo del consumidor (pipeline _configurar)."""
+    return RE_TAG_ORIGEN.sub("", os.path.basename(archivo)).lower()

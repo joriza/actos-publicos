@@ -1,7 +1,8 @@
-"""Regresion de la fuente unica del criterio de parseo por celda (ronda 5 DRY):
-horarios.sesiones_de_celda alimenta a normalizar_dia (consolidar) y a cargar_origen
-(pipeline); clasificacion_base y avisar_correcciones_ignoradas son las fuentes unicas de
-la clasificacion roja>cierre y del aviso de correccion ignorada. Correr:
+"""Regresion de las fuentes unicas de la ronda 5 DRY: horarios.sesiones_de_celda alimenta
+a normalizar_dia (consolidar) y a cargar_origen (pipeline); clasificacion_base y
+avisar_correcciones_ignoradas son las fuentes unicas de la clasificacion roja>cierre y del
+aviso de correccion ignorada; nivel_web_de/tag_de_origen/nombre_origen_web son la fuente
+unica de la convencion de nombres de los origenes (T25). Correr:
 python herramientas/prueba_sesiones_celda.py
 """
 
@@ -14,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from correcciones import avisar_correcciones_ignoradas
 from horarios import normalizar_dia, sesiones_de_celda
-from origen import clasificacion_base
+from origen import clasificacion_base, nivel_web_de, nombre_origen_web, tag_de_origen
 
 # --- sesiones_de_celda: el criterio unico y sus 4 estados ---
 assert sesiones_de_celda(None) == ([], "sin_dato")
@@ -69,4 +70,19 @@ assert buf.getvalue() == (
     "sesion legible y manda la planilla (quitar la correccion si debe aplicarse)\n"
 )
 
-print("regresion de parseo por celda (ronda 5) OK")
+# --- convencion de nombres de origenes (T25): parseo y construccion con una sola tabla ---
+assert nivel_web_de("entradas/DD-Secundaria-Google-2026.xlsx") == "Secundaria"
+assert nivel_web_de("DD-Adultos-Google-2026.xlsx") == "Adultos"
+assert nivel_web_de("entradas/DD-Secundaria-2026.xlsx") is None          # historico: no es web
+assert nivel_web_de("DD-Secundaria-Google-2026_simu.xlsx") is None       # sufijo fuera de convencion
+assert nivel_web_de("consolidado.xlsx") is None
+assert nombre_origen_web("Secundaria", 2026) == "DD-Secundaria-Google-2026.xlsx"
+assert nombre_origen_web("Adultos", "20??*") == "DD-Adultos-Google-20??*.xlsx"  # patron de glob
+assert tag_de_origen("DD-Secundaria-2026.xlsx") == "secundaria"
+assert tag_de_origen("DD-Adultos-Google-2026.xlsx") == "adultos-google"
+assert tag_de_origen("DD-Secundaria-Google-2026.xlsx") == "secundaria-google"
+assert tag_de_origen("DD-Secundaria-2026_simu.xlsx") == "secundaria"
+assert tag_de_origen("DD-Adultos-2026-ant.xlsx") == "adultos-2026-ant.xlsx"     # sin anio-sufijo: queda el resto crudo (valida el pipeline)
+assert tag_de_origen("foo.xlsx") == "foo.xlsx"
+
+print("regresion de fuentes unicas de la ronda 5 OK")

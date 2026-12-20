@@ -52,9 +52,11 @@ from origen import (
     cols_dias_hdr,
     es_celda_roja,
     esta_ocupado,
+    nivel_web_de,
     origenes_vigentes,
     pid_de_celda,
     ref_int,
+    tag_de_origen,
 )
 
 # convencion del proyecto: comentarios y salidas en espanol
@@ -86,13 +88,7 @@ def _configurar(argv):
     global CODES_ARG, ARCHIVO, TAG_BASE, SIM_CURSOS, SUFIJO_SIM
     CODES_ARG = argv[1].upper() if len(argv) > 1 else "MTM"
     ARCHIVO = argv[2] if len(argv) > 2 else "entradas/DD-Secundaria-Google-2026.xlsx"
-    TAG_BASE = (
-        "secundaria"
-        if os.path.basename(ARCHIVO) == "DD-Secundaria-2026.xlsx"
-        else re.sub(
-            r"^DD-|-(20\d{2})(_simu)?\.xlsx$", "", os.path.basename(ARCHIVO)
-        ).lower()
-    )
+    TAG_BASE = tag_de_origen(ARCHIVO)  # fuente unica de la convencion (ronda 5 T25)
     if not re.fullmatch(r"[a-z0-9_-]+", TAG_BASE):
         sys.exit(
             f"nombre de origen no soportado: {ARCHIVO!r} (se espera DD-<tag>-<anio>.xlsx)"
@@ -115,8 +111,8 @@ MAX_HORAS = float(
 def asegurar_origen_fresco(archivo):
     """Si el origen es una planilla Google local mas vieja que MAX_HORAS (o FORZAR_WEB=1),
     la re-descarga y aplana con actualizar_origenes_web.py. Devuelve la edad en horas."""
-    m = re.fullmatch(r"DD-([A-Za-z]+)-Google-20\d\d\.xlsx", os.path.basename(archivo))
-    if not m:  # origen no-web (historico, consolidado, _simu): sin chequeo de frescura
+    nivel = nivel_web_de(archivo)
+    if not nivel:  # origen no-web (historico, consolidado, _simu): sin chequeo de frescura
         return None
     edad_h = (time.time() - os.path.getmtime(archivo)) / 3600
     if edad_h <= MAX_HORAS and not os.environ.get("FORZAR_WEB"):
@@ -125,7 +121,6 @@ def asegurar_origen_fresco(archivo):
             f"(menos de {MAX_HORAS:g} hs): se usa cache local, sin tocar la red"
         )
         return edad_h
-    nivel = m.group(1)
     print(
         f"origen local con {edad_h:.1f} hs (>{MAX_HORAS:g} hs o FORZAR_WEB): actualizo desde la web ({nivel})"
     )
