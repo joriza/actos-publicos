@@ -7,6 +7,7 @@ o la validacion fallan, el archivo local bueno NO se toca (proteccion de la fuen
 verdad local) y el proceso termina con codigo de salida != 0.
 Uso: python herramientas/actualizar_origenes_web.py [Secundaria Adultos Tecnica]  (sin args: todas)
 """
+
 import datetime
 import glob
 import io
@@ -22,9 +23,9 @@ from origen import nombre_origen_web
 
 # enlaces vigentes (mantener en reglas.md tambien)
 ENLACES = {
-    'Secundaria': 'https://docs.google.com/spreadsheets/d/16PaJ8v-WLZJBpM36d4_FyoOWMbYo3qLmpwiUM07FLHs',
-    'Adultos': 'https://docs.google.com/spreadsheets/d/1SzLRC6nLRhQTIJv2V6MFNG84qt_dlnie3U7SFd-0rak',
-    'Tecnica': 'https://docs.google.com/spreadsheets/d/1GH9TXm1oE4y1LCKUSeouRGQYv554uuAdw5JjccuGLqM',
+    "Secundaria": "https://docs.google.com/spreadsheets/d/16PaJ8v-WLZJBpM36d4_FyoOWMbYo3qLmpwiUM07FLHs",
+    "Adultos": "https://docs.google.com/spreadsheets/d/1SzLRC6nLRhQTIJv2V6MFNG84qt_dlnie3U7SFd-0rak",
+    "Tecnica": "https://docs.google.com/spreadsheets/d/1GH9TXm1oE4y1LCKUSeouRGQYv554uuAdw5JjccuGLqM",
 }
 
 
@@ -34,7 +35,7 @@ def abrir_xlsx_valido_bytes(datos):
     Toma los bytes YA leidos (H15 ronda 3) y devuelve el workbook de valores cacheados
     ABIERTO (ronda 4 E3: el mismo parse de la validacion se reusa para leer dimensiones y
     aplanar — antes se parseaban los mismos bytes 3 veces). None si no es xlsx valido."""
-    if datos[:4] != b'PK\x03\x04':
+    if datos[:4] != b"PK\x03\x04":
         return None
     try:
         wb = openpyxl.load_workbook(io.BytesIO(datos), data_only=True)
@@ -42,8 +43,8 @@ def abrir_xlsx_valido_bytes(datos):
             wb.close()
             return None
         return wb
-    except Exception as e:   # archivo corrupto, truncado o HTML disfrazado
-        print(f'  validacion fallo: {type(e).__name__}: {e}')
+    except Exception as e:  # archivo corrupto, truncado o HTML disfrazado
+        print(f"  validacion fallo: {type(e).__name__}: {e}")
         return None
 
 
@@ -57,7 +58,7 @@ def _borrar_tmp(tmp):
         if os.path.exists(tmp):
             os.remove(tmp)
     except OSError as e:
-        print(f'  aviso: no se pudo borrar el temporal {tmp}: {e}')
+        print(f"  aviso: no se pudo borrar el temporal {tmp}: {e}")
 
 
 def principal(argv):
@@ -70,27 +71,44 @@ def principal(argv):
     niveles = argv or list(ENLACES)
     for nivel in niveles:
         if nivel not in ENLACES:
-            print(f'nivel desconocido: {nivel} (validos: {", ".join(ENLACES)})', file=sys.stderr)
+            print(
+                f"nivel desconocido: {nivel} (validos: {', '.join(ENLACES)})",
+                file=sys.stderr,
+            )
             return 1
         # destino: si ya existe una copia local DD-<nivel>-Google-<anio>.xlsx se usa ESE nombre
         # (el traspaso de año es solo renombrar/crear el archivo); si no, el año en curso.
         # Convencion de nombres via origen.nombre_origen_web (fuente unica, ronda 5 T25):
         # con anio '20??*' la misma funcion arma el patron de glob de los previos.
-        previos = sorted(glob.glob(os.path.join('entradas', nombre_origen_web(nivel, '20??*'))))
-        destino = previos[-1] if previos else os.path.join('entradas', nombre_origen_web(nivel, datetime.date.today().year))
-        tmp = destino + '.tmp'
-        url = f'{ENLACES[nivel]}/export?format=xlsx&gid=0'
-        r = red.curl(['-o', tmp, url])   # helper unico de red (ronda 4 E4); sin captura: salida en pantalla
+        previos = sorted(
+            glob.glob(os.path.join("entradas", nombre_origen_web(nivel, "20??*")))
+        )
+        destino = (
+            previos[-1]
+            if previos
+            else os.path.join(
+                "entradas", nombre_origen_web(nivel, datetime.date.today().year)
+            )
+        )
+        tmp = destino + ".tmp"
+        url = f"{ENLACES[nivel]}/export?format=xlsx&gid=0"
+        r = red.curl(
+            ["-o", tmp, url]
+        )  # helper unico de red (ronda 4 E4); sin captura: salida en pantalla
         if r.returncode != 0:
-            print(f'{nivel}: fallo la descarga (exit {r.returncode}); se conserva el archivo anterior')
+            print(
+                f"{nivel}: fallo la descarga (exit {r.returncode}); se conserva el archivo anterior"
+            )
             _borrar_tmp(tmp)
             fallos.append(nivel)
             continue
-        try:   # los mismos bytes sirven para validar y para aplanar: UNA lectura (H15 ronda 3)
-            with open(tmp, 'rb') as fh:
+        try:  # los mismos bytes sirven para validar y para aplanar: UNA lectura (H15 ronda 3)
+            with open(tmp, "rb") as fh:
                 datos = fh.read()
         except OSError as e:
-            print(f'{nivel}: no se pudo leer el temporal ({e}); se conserva el archivo anterior')
+            print(
+                f"{nivel}: no se pudo leer el temporal ({e}); se conserva el archivo anterior"
+            )
             _borrar_tmp(tmp)
             fallos.append(nivel)
             continue
@@ -98,16 +116,20 @@ def principal(argv):
         # wbv (3 parses de los mismos bytes -> 2: solo wbf se abre aparte).
         wbv = abrir_xlsx_valido_bytes(datos)
         if wbv is None:
-            print(f'{nivel}: la descarga NO es un xlsx valido (cuerpo HTML o corrupto); '
-                  f'se conserva el archivo anterior y no se escribe el destino')
+            print(
+                f"{nivel}: la descarga NO es un xlsx valido (cuerpo HTML o corrupto); "
+                f"se conserva el archivo anterior y no se escribe el destino"
+            )
             _borrar_tmp(tmp)
             fallos.append(nivel)
             continue
         if os.path.exists(destino):
-            shutil.copy2(destino, destino + '.bak')   # respaldo del local previo, siempre
+            shutil.copy2(
+                destino, destino + ".bak"
+            )  # respaldo del local previo, siempre
         # aplana formulas a valores cacheados (todo sobre bytes: la extension .tmp no importa
         # para openpyxl via BytesIO) y recien ahi reemplaza el destino
-        wbf = openpyxl.load_workbook(io.BytesIO(datos))                    # formulas
+        wbf = openpyxl.load_workbook(io.BytesIO(datos))  # formulas
         aplanadas = 0
         for nombre in wbf.sheetnames:
             wsf, wsv = wbf[nombre], wbv[nombre]
@@ -115,28 +137,37 @@ def principal(argv):
                 for col_i, c in enumerate(fila, start=1):
                     if isinstance(c, MergedCell):
                         continue
-                    if isinstance(c.value, str) and c.value.startswith('='):
-                        c.value = wsv.cell(row=fila_i, column=col_i).value   # valor cacheado como texto
+                    if isinstance(c.value, str) and c.value.startswith("="):
+                        c.value = wsv.cell(
+                            row=fila_i, column=col_i
+                        ).value  # valor cacheado como texto
                         aplanadas += 1
         plano = io.BytesIO()
         wbf.save(plano)
         try:
-            with open(tmp, 'wb') as fh:
+            with open(tmp, "wb") as fh:
                 fh.write(plano.getvalue())
             os.replace(tmp, destino)
         except OSError as e:
-            print(f'{nivel}: no se pudo escribir el destino ({e}); se conserva el archivo anterior')
+            print(
+                f"{nivel}: no se pudo escribir el destino ({e}); se conserva el archivo anterior"
+            )
             _borrar_tmp(tmp)
             fallos.append(nivel)
             continue
         ws = wbv.worksheets[0]
-        print(f'{nivel}: {destino} ({ws.dimensions}); formulas aplanadas a valores: {aplanadas} (respaldo: {destino}.bak)')
+        print(
+            f"{nivel}: {destino} ({ws.dimensions}); formulas aplanadas a valores: {aplanadas} (respaldo: {destino}.bak)"
+        )
     if fallos:
-        print(f'actualizacion CON fallos en: {", ".join(fallos)} (los locales no tocados)', file=sys.stderr)
+        print(
+            f"actualizacion CON fallos en: {', '.join(fallos)} (los locales no tocados)",
+            file=sys.stderr,
+        )
         return 1
-    print('actualizacion ok')
+    print("actualizacion ok")
     return 0
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     sys.exit(principal(sys.argv[1:]))
