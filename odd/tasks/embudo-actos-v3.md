@@ -14,11 +14,12 @@ Nota de diseño: el paquete es puro (sin sqlite/openpyxl); datos inyectados. El 
 
 ## Tasks
 
-- T1 (S1-S3) [inline] parser v3 en `embudo_actos/horarios.py` + tests de los 9 casos del issue — commit
-- T2 (S4) [inline] embudo: modelo, filtro autorizadas, conflictos solape/traslado mismo día, causas multi + tests — commit
-- T3 (S5) [inline] verificación de sincronización contra apd.db (2026-08-14, Merlo): 9/16 con causas 10/3/3 — commit
-- T4 [inline] pyproject instalable (paquete embudo_actos) + log en analisis_relacion_apd.md — commit
+- T1 (S1-S3) [inline, HECHO 761e16c] parser v3 en `embudo_actos/horarios.py` + tests de los 9 casos del issue
+- T2 (S4) [inline, HECHO 761e16c] embudo: modelo, filtro autorizadas, conflictos solape/traslado mismo día, causas multi + tests
+- T3 (S5) [inline, HECHO ad800dc] verificación de sincronización contra apd.db (2026-08-14, Merlo): 9/16 EXACTO + comparación ige por ige contra referencia
+- T4 [inline, HECHO] pyproject instalable (embudo-actos 3.0.0, pip install -e verificado desde fuera del repo) + log en analisis_relacion_apd.md
 
 ## Log
 
 - L1 (2026-12-20): usuario pega cuerpo del issue «reglas v3» con «analice antes de ejecutar». Análisis: embudo_actos no existía; objetivo de verificación confirmado contra BD actual (130→25→9/16, referencia simulacion_embudo.py). Rama 261220-embudo-actos-v3 creada desde 261219-analisis-relacion-fusion.
+- L2 (2026-12-20): implementación completa T1-T4. Hallazgo de verificación: el desglose de causas del issue (10/3/3) era de un snapshot viejo de la BD; la referencia viva de apd-scrap da 12/4/0 y embudo_actos la reproduce EXACTAMENTE (9 elegibles y 16 caídas idénticas ige por ige, causas idénticas). El 9/16 del issue sí se cumple. Herramientas: prueba_parser_v3.py (9 casos), prueba_embudo_v2.py (11 casos), verificar_sincronizacion_v3.py (conteo), comparar_con_referencia.py (comparación exacta contra simulacion_embudo.py vía subprocess; la referencia reporta por stderr).
