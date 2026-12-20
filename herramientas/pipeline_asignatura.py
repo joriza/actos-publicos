@@ -28,26 +28,28 @@ from coords import banda_efectiva as banda_efectiva_de
 from coords import cargar as cargar_coords
 from coords import gap_min, grupo_de, traslado_txt
 from coords import zona_ancla as zona_ancla_de
-from correcciones import CORRECCIONES, aplicar_correcciones
+from correcciones import (
+    CORRECCIONES,
+    aplicar_correcciones,
+    avisar_correcciones_ignoradas,
+)
 from horarios import (
     DIAS_COD,
     f,
-    hm_celdas,
     hueco,
     leer_franjas_ocupadas,
-    rango_valido,
+    sesiones_de_celda,
     solapan,
-    tiene_digitos,
 )
 from origen import (
     CONSOLIDADO_XLSX,
     buscar_fila_encabezado,
     cargar_libro_doble,
+    clasificacion_base,
     codigo_escuela,
     col_hdr,
     cols_dias_hdr,
     es_celda_roja,
-    es_cierre_de_curso,
     esta_ocupado,
     origenes_vigentes,
     pid_de_celda,
@@ -300,26 +302,17 @@ def cargar_origen(archivo):
         dias_dudosos = set()    # dias con al menos un rango fuera de rango (reparables SI)
         for d, (ci, _nom) in enumerate(cols_dias):
             c = r[ci]
-            if c is None or not str(c).strip():
-                continue
-            ilegible = False
-            if tiene_digitos(c):
-                try:
-                    for a, b in hm_celdas(c):
-                        if not rango_valido(a, b):
-                            dudosos.append((r[0], pid_cod, dias[d], str(c), (a, b)))
-                            ilegible = True
-                        else:
-                            ses.append((d, a, b))
-                except ValueError as e:   # hm_celdas solo lanza ValueError ante dato ilegible (ronda 4 E4)
-                    dudosos.append((r[0], pid_cod, dias[d], str(c), str(e)))
-                    ilegible = True
-            if ilegible:
+            buenas, estado = sesiones_de_celda(c)   # fuente unica del criterio (ronda 5)
+            ses.extend((d, a, b) for a, b in buenas)
+            if estado == 'sin_dato':
+                continue                            # celda vacia: ni legible ni dudosa
+            if estado in ('sin_digitos', 'ok'):
+                dias_legibles.add(d)                # texto sin horario u ok: dia legible
+            else:
+                dudosos.append((r[0], pid_cod, dias[d], str(c), estado))
                 dias_dudosos.add(d)
                 marcados_ilegibles.append(ref)
                 dudoso_curso = True
-            else:
-                dias_legibles.add(d)
         # REGLA UNICA DE CORRECCIONES (decision usuario 2026-12-19, politica central en
         # correcciones.aplicar_correcciones, compartida con consolidar.py): una correccion SOLO
         # repara dias ilegibles o sin dato; si el dia tiene sesion legible, manda la planilla y
@@ -341,22 +334,20 @@ def cargar_origen(archivo):
                       ', '.join(f"{dias[d_c]} {f(a)}-{f(b)}" for d_c, rangos in aplicables.items()
                                 for a, b in rangos))
             if ignorados:
-                print(f'aviso: correccion ref {ref} ignorada en {", ".join(dias[d] for d in ignorados)}: el dia tiene '
-                      f'sesion legible y manda la planilla (quitar la correccion si debe aplicarse)')
+                avisar_correcciones_ignoradas(ref, [dias[d] for d in ignorados])
         causa = None
+        docente = str(r[col_docente] or '').strip() if col_docente is not None else ''
         if not ses and not dudoso_curso:
             causa = 'sin horario legible en toda la fila'
         else:
             # vacante cubierta en ROJO (marca del operador); usa la fila fisica real de esta fila de
-            # datos (antes se calculaba por posicion relativa y derivaba si el origen tiene filas sin PID)
-            c_ref = ws_font.cell(row=fila_i, column=1)
-            es_roja = es_celda_roja(c_ref)
-            if es_roja:
+            # datos (antes se calculaba por posicion relativa y derivaba si el origen tiene filas sin PID).
+            # Orden roja > cierre via clasificacion_base (fuente unica ronda 5), vocabulario propio.
+            marca = clasificacion_base(es_celda_roja(ws_font.cell(row=fila_i, column=1)), docente)
+            if marca == 'roja':
                 causa = 'vacante cubierta (roja)'
-            else:
-                docente = str(r[col_docente] or '').strip() if col_docente is not None else ''
-                if es_cierre_de_curso(docente):
-                    causa = f'cierre de curso ({docente})'
+            elif marca == 'cierre':
+                causa = f'cierre de curso ({docente})'
         parsed.append({
             'pid': pid_cod, 'ref': ref, 'esc': esc, 'turno': str(r[col_turno] or '') if col_turno is not None else '',
             'ses': ses, 'causa': causa,

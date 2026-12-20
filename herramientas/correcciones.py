@@ -41,3 +41,14 @@ def aplicar_correcciones(ref, dias_legibles):
         else:
             aplicables[d_c] = rangos
     return aplicables, ignorados
+
+
+def avisar_correcciones_ignoradas(ref, dias_ignorados):
+    """Aviso UNICO de correccion ignorada (ronda 5 DRY): el texto es compartido por el
+    pipeline y el consolidado (antes duplicado verbatim en ambos). La decision de
+    aplicar/ignorar sigue siendo unica en aplicar_correcciones; aqui solo vive el texto
+    del aviso al usuario. dias_ignorados: textos de dia ya formateados por el consumidor
+    ('LUN' en el pipeline, 'Lunes 18:30-19:05' en el consolidado)."""
+    if dias_ignorados:
+        print(f'aviso: correccion ref {ref} ignorada en {", ".join(dias_ignorados)}: el dia tiene '
+              f'sesion legible y manda la planilla (quitar la correccion si debe aplicarse)')

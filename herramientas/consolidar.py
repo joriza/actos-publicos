@@ -13,16 +13,16 @@ import openpyxl
 from openpyxl import utils as oxl_utils
 from openpyxl.styles import Alignment, Font, PatternFill
 
-from correcciones import aplicar_correcciones
+from correcciones import aplicar_correcciones, avisar_correcciones_ignoradas
 from horarios import DIAS_COD, f, normalizar_dia
 from origen import (
     CONSOLIDADO_XLSX,
     buscar_fila_encabezado,
     cargar_libro_doble,
+    clasificacion_base,
     col_hdr,
     cols_dias_hdr,
     es_celda_roja,
-    es_cierre_de_curso,
     esta_ocupado,
     origenes_vigentes,
     pid_de_celda,
@@ -106,12 +106,12 @@ def cargar(archivo, rama):
 
         docente = str(r[cols['docente']] or '').strip()
         cuil = str(r[cols['cuil']] or '').strip()   # CUIL del ocupante si ya se cargo
-        # estado: cubierta (roja) > cierre de curso > ocupada > horario
-        col = ws_font.cell(row=fila_i, column=1)
-        es_roja = es_celda_roja(col)
-        if es_roja:
+        # estado: cubierta (roja) > cierre de curso > ocupada > horario; el orden de las dos
+        # primeras marcas via clasificacion_base (fuente unica ronda 5), vocabulario Title Case propio
+        marca = clasificacion_base(es_celda_roja(ws_font.cell(row=fila_i, column=1)), docente)
+        if marca == 'roja':
             estado = 'Cubierta (roja)'
-        elif es_cierre_de_curso(docente):
+        elif marca == 'cierre':
             estado = 'Cierre de curso'
         elif esta_ocupado(docente, cuil):
             estado = 'Ocupada (CUIL o Docente Designado)'
@@ -139,9 +139,8 @@ def cargar(archivo, rama):
                 dias.append(str(crudo or '').strip())
             else:
                 dias.append(nd)
-        for k in ignorados:
-            print(f'aviso: correccion ref {ref} ignorada en el dia {k} ({nds_dias[k]}): el dia tiene '
-                  f'sesion legible y manda la planilla (quitar la correccion si debe aplicarse)')
+        # aviso unico del texto compartido (ronda 5): antes un print verbatim por dia ignorado
+        avisar_correcciones_ignoradas(ref, [f'{dias_nombres[k]} {nds_dias[k]}' for k in ignorados])
         if not estado:
             if ilegible:
                 estado = 'Horario ilegible'

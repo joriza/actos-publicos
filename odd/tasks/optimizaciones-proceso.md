@@ -43,6 +43,11 @@ Trabajo por etapas en rama `optimizaciones-proceso`, con confirmación del usuar
 - T1 (S2, Etapa 1, commit `f55780d`): validar descarga en actualizar_origenes_web.py: backup `.bak` + chequeo de contenido xlsx antes de sobrescribir. [LISTA: verificado con descarga real, HTML invalido rechazado, validacion via BytesIO]
 - T2 (S2, Etapa 1, commit `219f2d5`): reparar prueba_regla_ocupacion.py: vocabulario vigente, salidas a temp, sin red, sin path hardcodeado; snapshots refijados al dato 2026-12-19. [LISTA: verde, hermetica]
 
+## Ronda 5 (auditoría 2026-12-19 post-ronda-4, hallazgo: residuo DRY en caminata de filas)
+
+- T23 — Fuente única del criterio de parseo por celda: `horarios.sesiones_de_celda(c)` única (tiene_digitos → hm_celdas → rango_valido, estados 'sin_dato'/'sin_digitos'/'ok'/detalle de ilegible); `normalizar_dia` reescrita sobre ella y `pipeline.cargar_origen` la consume (bookkeeping de dudosos/legibles preservado exacto, incl. día con texto sin dígitos = legible y celda vacía = ni legible ni dudoso). Test permanente `prueba_sesiones_celda.py`.
+- T24 — Fuentes únicas de clasificación y aviso: `origen.clasificacion_base(es_roja, docente)` (orden único roja > cierre, vocabulario de salida sigue siendo de cada consumidor) y `correcciones.avisar_correcciones_ignoradas(ref, dias)` (texto verbatim antes duplicado en pipeline y consolidar; consolidar pasa a un aviso único con nombre de día).
+
 ## Log
 
 - L1 (petición original): "Cree una nueva rama y trabaje en esta nueva rama. realice las correcciones por etapa, comenzando en el orden que considere mas adecuado. indique cada tarea de cada etapa antes de comenzar, esperando mi confirmacion en cada etapa"

@@ -135,17 +135,31 @@ def rango_valido(a, b):
     return not (a >= b or a < 300 or b > 1400 or b - a > 300)
 
 
-def normalizar_dia(c):
-    """Una celda cruda -> '18:30-19:05' / '18:30-19:05 + 20:00-20:40' / '' o None si ilegible."""
+def sesiones_de_celda(c):
+    """Celda cruda de dia -> (sesiones, estado). FUENTE UNICA del criterio de parseo por
+    celda (ronda 5 DRY): tiene_digitos -> hm_celdas -> rango_valido; antes el pipeline
+    (cargar_origen) y normalizar_dia secuenciaban el mismo criterio cada uno a su manera.
+    sesiones: [(inicio, fin)] parseadas VALIDAS; las fuera de rango razonable se excluyen
+    de aqui y viajan en el estado. estado: 'sin_dato' (celda vacia o en blanco),
+    'sin_digitos' (texto sin horario), 'ok' (todo parseado y en rango) o el DETALLE del
+    problema (lista de (a,b) fuera de rango o el texto del ValueError de hm_celdas)."""
     if c is None or not str(c).strip():
-        return ''
+        return [], 'sin_dato'
     if not tiene_digitos(c):
-        return ''
+        return [], 'sin_digitos'
     try:
         rangos = hm_celdas(c)
-    except ValueError:
-        return None
-    for a, b in rangos:
-        if not rango_valido(a, b):
-            return None  # fuera de rango razonable: ilegible
-    return ' + '.join(f'{f(a)}-{f(b)}' for a, b in rangos)
+    except ValueError as e:
+        return [], str(e)
+    buenas = [(a, b) for a, b in rangos if rango_valido(a, b)]
+    malas = [(a, b) for a, b in rangos if not rango_valido(a, b)]
+    return buenas, (malas if malas else 'ok')
+
+
+def normalizar_dia(c):
+    """Una celda cruda -> '18:30-19:05' / '18:30-19:05 + 20:00-20:40' / '' o None si ilegible.
+    Consume la fuente unica sesiones_de_celda (ronda 5): el criterio vive una sola vez."""
+    buenas, estado = sesiones_de_celda(c)
+    if estado not in ('sin_dato', 'sin_digitos', 'ok'):
+        return None   # dato ilegible (fuera de rango razonable o impares)
+    return ' + '.join(f'{f(a)}-{f(b)}' for a, b in buenas)

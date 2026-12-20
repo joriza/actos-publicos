@@ -126,6 +126,19 @@ def es_cierre_de_curso(docente):
     return 'cierre de curso' in str(docente or '').lower()
 
 
+def clasificacion_base(es_roja, docente):
+    """Clasificacion NEUTRA de las marcas de fila en orden unico roja > cierre (ronda 5 DRY):
+    'roja' (vacante cubierta en ROJO), 'cierre' (cierre de curso) o '' (sin marca). Antes el
+    pipeline y el consolidado secuenciaban el mismo orden con vocabularios propios; aqui
+    vive solo el orden: el texto de salida lo elige cada consumidor (vocabularios distintos
+    a proposito, decision usuario 2026-12-19: causas tecnicas vs estados Title Case)."""
+    if es_roja:
+        return 'roja'
+    if es_cierre_de_curso(docente):
+        return 'cierre'
+    return ''
+
+
 def esta_ocupado(docente, cuil):
     """REGLA GENERAL (decision usuario 2026-12-15): basta UNA de las dos columnas (CUIL o
     Docente Designado) con dato para que el curso este OCUPADO; incluye marcas informativas
