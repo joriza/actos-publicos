@@ -87,14 +87,19 @@ El paquete es **solo lógica pura de elegibilidad**: entra dato normalizado, sal
 
 | Opción | Pros | Contras | Veredicto |
 |---|---|---|---|
-| **A. Subpaquete instalable dentro de apd-scrap** | 2 repos solo; coherente con "base = apd-scrap"; apd-scrap ya es paquete formal (pyproject) — el embudo se exporta como workspace/subpaquete con tag propio | versionar requiere disciplina de tags | **RECOMENDADA** |
+| **A2. Subpaquete instalable dentro de ActosPublicos** | el embudo vive donde ya está **testeado y estable**; dirección de dependencia correcta (apd-scrap en desarrollo → embudo probado); ActosPublicos es el dueño natural de la lógica que hoy tiene con sus tests | requiere dar estructura de paquete instalable a ActosPublicos (pyproject + subpaquete) | **RECOMENDADA** (propuesta del usuario 2026-12-20) |
+| A. Subpaquete instalable dentro de apd-scrap | 2 repos solo; coherente con "base = apd-scrap" | el embudo viviría en el repo menos estable; los tests del embudo migrarían a un repo en refactor | descartada por el usuario |
 | B. Tercer repo `embudo-actos` | ownership y versionado más limpios | tercer repo para mantener, para uso personal | alternativa si aparecen más consumidores |
 | C. Submódulo git | sin tercer repo | fricción crónica (detached HEAD, sync) | descartada |
 | D. Copia vendor + script de sync | cero | divergencia encubierta (= opción C del análisis anterior) | descartada |
 
-### Recomendación
+### Recomendación (revisada)
 
-**Opción A**: `embudo_actos/` como subpaquete instalable en el repo de apd-scrap, con tag y changelog propios; ActosPublicos lo consume (`pip install -e` local, o `git+…@vX` en máquina remota). Si más adelante aparece un tercer consumidor, promover a repo propio es mecánico.
+**Opción A2**: `embudo_actos/` como subpaquete instalable en el repo de **ActosPublicos**, con pyproject propio del subpaquete. apd-scrap lo consume mediante **instalación editable** (`pip install -e D:/Desarrollo/ActosPublicos`): así el cambio del embudo queda disponible para ambos proyectos de inmediato, sin versión intermedia — exactamente el comportamiento pedido ("si el embudo cambia, ambos lo utilizan de la nueva forma"). Protecciones:
+
+- Los tests del embudo (`prueba_regla_ocupacion`, `prueba_sesiones_celda`) migran con el código y corren en ambos entornos.
+- En una máquina remota (si existiera), `pip install git+…@vX` con tag fija la versión; editable solo en la máquina de desarrollo.
+- Dependencia unidireccional: apd-scrap → embudo; ActosPublicos **nunca** importa `apd_scrap`.
 
 ### Orden de migración
 
@@ -114,3 +119,4 @@ El paquete es **solo lógica pura de elegibilidad**: entra dato normalizado, sal
 - L1 (2026-12-20): análisis inicial — comparación DD vs. apd-scrap, tres opciones, decisión B (dominio común, base apd-scrap).
 - L2 (2026-12-20): corrección del usuario — «Titular Interino tiene origen como Destino Definitivo, es apd el que tiene un origen de datos distinto». TI es una corrida del mismo embudo con origen Google, no el proyecto APD. Sección "Los actos públicos" reescrita como "Los tres procesos" (DD, TI, APD).
 - L3 (2026-12-20): análisis de la forma del paquete común — contenido migrable, reglas de diseño (pureza, contrato, semver), hosting recomendado: subpaquete instalable `embudo_actos/` en apd-scrap, orden de migración en 4 pasos.
+- L4 (2026-12-20): el usuario invierte el hosting — «¿si apd-scrap importa dinámicamente el embudo?». El embudo vive en ActosPublicos (repo testeado y estable) y apd-scrap (en desarrollo) lo consume editable: cambios del embudo disponibles para ambos al instante. Recomendación revisada: opción A2.
