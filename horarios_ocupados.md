@@ -1,7 +1,11 @@
 # Horarios ocupados del docente (bloques con ubicación)
 
 Fuente: indicado por el usuario. **Suelen cambiar pero poco en el tiempo** — actualizar este archivo
-cuando cambien y regenerar los análisis bajo pedido. Vigencia: rama `pruebas-secundaria-fis`, dic 2025.
+cuando cambien y regenerar los análisis bajo pedido. **Reverificados por el usuario (2026-12-29,
+inicio del acto Titular Interino): los 11 bloques siguen siendo los mismos**; conviene volver a
+verificarlos cada cierto tiempo (disposición del usuario). Nota: los cursos 9033/9035 que generan
+los bloques de VIE en DM0461 son del acto DD; si desaparecen de la planilla TI, el origen de esos
+bloques se revisa con el usuario.
 
 **Fuente única (2026-12-15): la tabla de abajo es la única fuente de las franjas ocupadas.**
 El pipeline (`herramientas/pipeline_asignatura.py`) la parsea directamente — ya no hay copia

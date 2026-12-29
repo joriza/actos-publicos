@@ -126,7 +126,14 @@ Regla de factibilidad (confirmada):
 
 ## Consolidado de vacantes (REGLA GENERAL, 2026-12-13)
 - `herramientas/consolidar.py` fusiona TODOS los archivos origen DD-*-2026.xlsx en
-  `entradas/DD-consolidado-2026.xlsx`: una fila por vacante, campo **Rama** (Secundaria / Adultos),
+  `entradas/<SIGLA>-consolidado-<AÑO>.xlsx` (hoy `TI-consolidado-2027.xlsx`; el nombre es
+  agnóstico del acto y consolidar.py lo deriva de la cabecera A1 del origen — decisión
+  2026-12-29 tras notar que el literal `DD-consolidado` quedaba anclado a la era DD).
+  **Regla de consistencia (usuario 2026-12-29)**: TODOS los orígenes vigentes deben coincidir
+  en tipo de acto y año (sigla+2 dígitos de A1); si se mezclan (ej. un origen DD junto a unos
+  TI), consolidar corta con mensaje claro antes de fusionar. La lista de orígenes es extensible
+  en `origen.origenes_vigentes()` (hoy 3 ramas; agregar la tupla nueva y nada más):
+  una fila por vacante, campo **Rama** (Secundaria / Adultos / Técnica),
   horarios normalizados a `HH:MM-HH:MM` por día, estado calculado (Disponible / Cubierta (roja) /
   Cierre de curso / Horario ilegible / Sin horario), orden por Referencia creciente sin ids
   repetidos (hoy Secundaria 3100-5999 y Adultos 9000-9317, sin colisiones).
@@ -137,14 +144,35 @@ Regla de factibilidad (confirmada):
   misma asignatura de otra rama se realiza otro día por separado. Nunca mezclar vacantes de
   ambas ramas en un mismo análisis.
 
+- **Era Titular Interino (2026-12-29)**: nuevo acto público, hoja "2027". El prefijo de salidas
+  pasa de `27DD` a `27TI`: la sigla se DERIVA de A1 (iniciales del título sin "Vacante(s)" ni el
+  año; fallback `DD`) en `cargar_origen`, viaja en `DatosOrigen.sigla` y nombra vivos/JSON y la
+  leyenda. Filas con PID sin Referencia legible (Adultos fila 7) se saltan con aviso visible
+  (antes el pipeline explotaba). `prueba_regla_ocupacion.py` reparado: el refactor 9d2ced8 lo
+  dejó ciego (local `caen2` → `_caen2`) y los valores fijados eran del dato DD; ahora invariantes
+  estructurales sin pins de dato viejo. Las salidas `27DD_*` viejas NO se borran: están en
+  `salidas/historico-DD/` como corte histórico del acto anterior (movidas 2026-12-29 a pedido
+  del usuario; los `comparacion-*` quedan aparte, ya eran snapshots).
+- **Escenario condicional de horarios (2026-12-29; pedido del usuario)**: `FRANJAS_LIBRES` en env
+  descarta franjas ocupadas SOLO para esa corrida (sufijo `_cond` en salidas), mismo patrón que
+  `EXCL_CURSOS_SIM`; `horarios_ocupados.md` queda intacto. Caso de uso: franja VIE 16:00-18:00
+  MS0004 que la escuela puede liberar (el usuario no es titular); verificado que ni reviven ni
+  caen elegibles en NTI/IAF/FQA/C3Z; el único efecto real es la pérdida del ancla MS0004, que la
+  corrida _cond modela automáticamente porque las anclas se derivan de las franjas filtradas.
 - **Orígenes de datos online (planillas Google del operador autorizado; 2026-12-15)**: el pipeline
   procesa directamente la export xlsx de las planillas publicadas, con la misma estructura que los
   archivos locales (encabezados fila 6, datos fila 7, col 21 = CUIL). Enlaces vigentes:
-  - Secundaria: https://docs.google.com/spreadsheets/d/16PaJ8v-WLZJBpM36d4_FyoOWMbYo3qLmpwiUM07FLHs/edit?gid=0#gid=0
-  - Adultos: https://docs.google.com/spreadsheets/d/1SzLRC6nLRhQTIJv2V6MFNG84qt_dlnie3U7SFd-0rak/edit?gid=0#gid=0
+  - Secundaria: https://docs.google.com/spreadsheets/d/17BwwYOp7tswW5qW1LrYJJAXRmCPQ6B_O6qyCYN-jbzo/edit?gid=0#gid=0
+  - Adultos: https://docs.google.com/spreadsheets/d/1YiXQMLHbQi_knP-HH72BB0p7TIU4GAja3bqHr6Zz6Sk/edit?gid=0#gid=0
   (Enlaces informativos; **la lista funcional de URLs vive en `herramientas/actualizar_origenes_web.py`** — ante discrepancia, manda el codigo.)
   - Técnica (rama aún no procesada; disponible para análisis futuro):
-    https://docs.google.com/spreadsheets/d/1GH9TXm1oE4y1LCKUSeouRGQYv554uuAdw5JjccuGLqM/edit?gid=0#gid=0
+    https://docs.google.com/spreadsheets/d/1NLdyeFv9gXvoCDz1wtgzoG46Yu8xoYnqOWTtcZyFNSw/edit?gid=0#gid=0
+  **Historial de enlaces (acto público anterior, DD 2026, vigente hasta 2026-12-29)**:
+  - Secundaria: https://docs.google.com/spreadsheets/d/16PaJ8v-WLZJBpM36d4_FyoOWMbYo3qLmpwiUM07FLHs
+  - Adultos: https://docs.google.com/spreadsheets/d/1SzLRC6nLRhQTIJv2V6MFNG84qt_dlnie3U7SFd-0rak
+  - Técnica: https://docs.google.com/spreadsheets/d/1GH9TXm1oE4y1LCKUSeouRGQYv554uuAdw5JjccuGLqM
+  (Nuevo acto público 2026-12-29: planillas nuevas, hoja "2027"; verificadas por el usuario,
+  descargadas y aplanadas el mismo día. Las URLs viejas quedan como referencia histórica.)
   Descarga: `curl -sL "<enlace>/export?format=xlsx&gid=0" -o entradas/DD-<nivel>-Google-<anio>.xlsx`.
   **Los archivos DD-<nivel>-Google-<anio>.xlsx son la copia local COMPLETA de la fuente de verdad
   (la web)**: se descargan SIN recortes ni limpieza (export integra, todas las columnas y filas) y
