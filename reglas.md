@@ -226,6 +226,19 @@ Regla de factibilidad (confirmada):
   cubre la regla de `cierre de curso` (caen0). Auditoría 3 ramas (2026-12-15): Secundaria 4
   solo-docente/0 solo-CUIL; Adultos 36/0; Técnica 0/1 (ref 6012 CNT, ocupada por CUIL).
 
+- **CUPOF: clave de continuidad entre sistemas (HALLAZGO 2026-12-29)**: el CUPOF (col CUPOF de
+  las planillas, col 19) es la clave que une la trayectoria COMPLETA de un cargo entre el acto
+  público y APD (apd-scrap, ofertas diarias). Caso verificado: los CUPOF 409713 (mañana) y
+  409603 (tarde) de las vacantes ELI en MS0005 del acto TI son LOS MISMOS cargos que APD publicó
+  como suplencias en 2025 (mayo: desierta/anulada → junio: DESIGNADA por licencia médica ART114
+  del titular CORONEL Juan Carlos). El tipo de vacante "Fallecimiento" en la planilla TI cierra
+  el ciclo: la licencia terminó en el fallecimiento del titular y los cargos pasaron a vacantes
+  permanentes convocadas por el acto. Lecciones para búsquedas: (1) cruzar APD ↔ acto público
+  SIEMPRE por CUPOF, nunca por ige (efímero) ni por escuela+materia sola (ambiguo entre cargos);
+  (2) "Desierta" en APD NO es terminal: el cargo se república hasta designarse; (3) cuando el
+  motivo de suplencia en APD y el tipo de vacante del acto se corresponden (ART → Fallecimiento),
+  la vacante del acto es permanente. En APD de la época el nombre del designado NO quedaba
+  registrado (cuil/nombre_ganador vacíos, postulaciones sin datos para esas ofertas).
 - **Ubicacion y rol del consolidado (2026-12-13; aclaracion posterior)**: `DD-consolidado-2026.xlsx`
   vive en **entradas/** junto a los archivos origen DD-*-2026.xlsx. Es el archivo de entrada comun a todas las ejecuciones: los proximos
   procesos (pipeline, analisis por asignatura) toman datos de ALLI, salvo pedido explicito del
