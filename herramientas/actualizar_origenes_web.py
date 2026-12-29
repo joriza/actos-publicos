@@ -23,9 +23,9 @@ from origen import nombre_origen_web
 
 # enlaces vigentes (mantener en reglas.md tambien)
 ENLACES = {
-    "Secundaria": "https://docs.google.com/spreadsheets/d/16PaJ8v-WLZJBpM36d4_FyoOWMbYo3qLmpwiUM07FLHs",
-    "Adultos": "https://docs.google.com/spreadsheets/d/1SzLRC6nLRhQTIJv2V6MFNG84qt_dlnie3U7SFd-0rak",
-    "Tecnica": "https://docs.google.com/spreadsheets/d/1GH9TXm1oE4y1LCKUSeouRGQYv554uuAdw5JjccuGLqM",
+    "Secundaria": "https://docs.google.com/spreadsheets/d/17BwwYOp7tswW5qW1LrYJJAXRmCPQ6B_O6qyCYN-jbzo",
+    "Adultos": "https://docs.google.com/spreadsheets/d/1YiXQMLHbQi_knP-HH72BB0p7TIU4GAja3bqHr6Zz6Sk",
+    "Tecnica": "https://docs.google.com/spreadsheets/d/1NLdyeFv9gXvoCDz1wtgzoG46Yu8xoYnqOWTtcZyFNSw",
 }
 
 
@@ -43,7 +43,7 @@ def abrir_xlsx_valido_bytes(datos):
             wb.close()
             return None
         return wb
-    except Exception as e:  # archivo corrupto, truncado o HTML disfrazado
+    except Exception as e:  # noqa: BLE001 — preexistente: xlsx corrupto puede lanzar cualquier tipo; se reporta y devuelve None
         print(f"  validacion fallo: {type(e).__name__}: {e}")
         return None
 

@@ -45,13 +45,13 @@ from horarios import (
     solapan,
 )
 from origen import (
-    CONSOLIDADO_XLSX,
     buscar_fila_encabezado,
     cargar_libro_doble,
     clasificacion_base,
     codigo_escuela,
     col_hdr,
     cols_dias_hdr,
+    consolidado_vigente,
     es_celda_roja,
     esta_ocupado,
     nivel_web_de,
@@ -73,6 +73,8 @@ class Config(NamedTuple):
     tag_base: str
     sim_cursos: frozenset
     sufijo_sim: str
+    franjas_libres: frozenset
+    sufijo_cond: str
     max_horas: float
     forzar_web: bool
     agenda_auto: bool
@@ -99,6 +101,37 @@ def _configurar(argv):
         for x in os.environ.get("EXCL_CURSOS_SIM", "").replace(" ", "").split(",")
         if x
     )
+    # simulacion de horarios (no permanente, decision usuario 2026-12-29): con
+    # FRANJAS_LIBRES='VIE 16:00-18:00 MS0004' (varias separadas por coma) esas franjas se
+    # descartan SOLO en esta corrida (filter P3 y anclas derivadas) y la salida lleva sufijo
+    # _cond. horarios_ocupados.md NO se toca: la fuente unica manda; el escenario es de corrida.
+    franjas_libres, errores_libres = set(), []
+    _DIAS = {"LUN": 0, "MAR": 1, "MIE": 2, "JUE": 3, "VIE": 4, "SAB": 5}
+    for texto_f in (
+        x.strip() for x in os.environ.get("FRANJAS_LIBRES", "").split(",") if x.strip()
+    ):
+        m_f = re.fullmatch(
+            r"(LUN|MAR|MIE|JUE|VIE|SAB)\s+(\d{1,2}):(\d{2})\s*[-–]\s*(\d{1,2}):(\d{2})\s+([A-Z]{2}\d{4})",
+            texto_f.upper(),
+        )
+        if not m_f:
+            errores_libres.append(texto_f)
+            continue
+        franjas_libres.add(
+            (
+                _DIAS[m_f.group(1)],
+                int(m_f.group(2)) * 60 + int(m_f.group(3)),
+                int(m_f.group(4)) * 60 + int(m_f.group(5)),
+                m_f.group(6),
+            )
+        )
+    if errores_libres:
+        sys.exit(
+            "FRANJAS_LIBRES: entrada(s) invalida(s): "
+            + ", ".join(errores_libres)
+            + " (formato esperado: 'VIE 16:00-18:00 MS0004', varias separadas por coma)"
+        )
+    franjas_libres = frozenset(franjas_libres)
     # decision usuario 2026-12-15: 6 hs de frescura (hubo cambios a mitad del dia)
     return Config(
         codes_arg=codes_arg,
@@ -106,6 +139,8 @@ def _configurar(argv):
         tag_base=tag_base,
         sim_cursos=sim_cursos,
         sufijo_sim="_sim" if sim_cursos else "",
+        franjas_libres=franjas_libres,
+        sufijo_cond="_cond" if franjas_libres else "",
         max_horas=float(os.environ.get("EDAD_MAX_HORAS", "6")),
         forzar_web=bool(os.environ.get("FORZAR_WEB")),
         agenda_auto=os.environ.get("AGENDA_AUTO") != "0",
@@ -117,7 +152,8 @@ def _config_txt(cfg):
     return (
         f"config: codigos={cfg.codes_arg} origen={cfg.archivo} tag={cfg.tag_base} "
         f"frescura_max={cfg.max_horas:g}hs forzar_web={cfg.forzar_web} "
-        f"agenda_auto={cfg.agenda_auto} sim_cursos={sorted(cfg.sim_cursos) or '-'}"
+        f"agenda_auto={cfg.agenda_auto} sim_cursos={sorted(cfg.sim_cursos) or '-'} "
+        f"franjas_libres={sorted(cfg.franjas_libres) or '-'}"
     )
 
 
@@ -211,7 +247,8 @@ AGENDA = os.path.join(
 )
 # frescura del consolidado (decision usuario 2026-12-19): como el consolidado es regeneracion
 # manual, el pipeline avisa si quedo viejo respecto de las planillas Google locales
-CONSOLIDADO = CONSOLIDADO_XLSX
+# (el consolidado vigente se resuelve en _avisar_agenda_y_consolidado via origen.consolidado_vigente:
+# agnóstico del acto público; sin IO a nivel de import, mismo criterio H2 que las franjas)
 _ORIGENES_WEB = [a for a, _r in origenes_vigentes() if os.path.exists(a)]
 
 
@@ -254,15 +291,18 @@ def _avisar_agenda_y_consolidado(cfg):
                         f"aviso: la agenda no se pudo regenerar (¿Excel abierto con el archivo? exit {r}); "
                         "correla a mano con: python herramientas/generar_agenda.py"
                     )
-    if os.path.exists(CONSOLIDADO) and _ORIGENES_WEB:
+    _cons = (
+        consolidado_vigente()
+    )  # agnóstico del acto (TI-consolidado-2027 hoy; legacy si no hay)
+    if os.path.exists(_cons) and _ORIGENES_WEB:
         _viejos = [
             os.path.basename(f)
             for f in _ORIGENES_WEB
-            if os.path.getmtime(CONSOLIDADO) < os.path.getmtime(f)
+            if os.path.getmtime(_cons) < os.path.getmtime(f)
         ]
         if _viejos:
             print(
-                f"aviso: el consolidado (DD-consolidado-2026.xlsx) es mas viejo que {_viejos}; "
+                f"aviso: el consolidado ({os.path.basename(_cons)}) es mas viejo que {_viejos}; "
                 "regenerar con: python herramientas/consolidar.py"
             )
 
@@ -375,6 +415,7 @@ class DatosOrigen(NamedTuple):
     parsed_por_pid: dict
     dudosos_por_pid: dict
     coords: dict | None = None
+    sigla: str = "DD"
 
 
 def cargar_origen(archivo):
@@ -385,9 +426,9 @@ def cargar_origen(archivo):
         archivo
     )  # crudo tal como llega + formatos para el ROJO
     ws = wb_val.worksheets[0]
-    # nombre del documento publicado: la celda A1 trae 'Vacantes Destino Definitivo <ANIO>' (el nombre
+    # nombre del documento publicado: la celda A1 trae 'Vacantes <NOMBRE DEL ACTO> <ANIO>' (el nombre
     # completo de Google, p.ej. '5️⃣ Secundaria - Vacantes...', no llega en la export). Del ANIO sale el
-    # prefijo de salidas '27DD' (Destino Definitivo + 2 ultimos digitos del año); fallback 26.
+    # prefijo de salidas (ej. '27TI' = 2 ultimos digitos del año + sigla del acto); fallback 26.
     _m = re.search(r"20(\d{2})", str(ws["A1"].value or ""))
     anio2 = _m.group(1) if _m else ""
     if not anio2:  # encabezado sin año visible: derivar del nombre del
@@ -395,6 +436,17 @@ def cargar_origen(archivo):
             r"20(\d{2})", archivo
         )  # archivo y, ultimo recurso, del año actual
         anio2 = _mf.group(1) if _mf else time.strftime("%y")
+    # sigla del acto publico: iniciales del titulo en A1 sin 'Vacante(s)' ni el año, misma regla
+    # de sigla que nombro el prefijo DD en la era Destino Definitivo
+    # ('Vacantes Destino Definitivo 2026' -> DD; 'Vacantes Titular Interino 2027' -> TI);
+    # fallback DD ante un encabezado inesperado (nunca cambia el comportamiento sin aviso).
+    _t = re.sub(r"[^\w\s]", " ", str(ws["A1"].value or ""), flags=re.UNICODE)
+    _palabras = [
+        p
+        for p in _t.split()
+        if p.upper() not in ("VACANTES", "VACANTE") and not re.fullmatch(r"20\d{2}", p)
+    ]
+    sigla = "".join(p[0].upper() for p in _palabras) or "DD"
     ws_font = wb_font.worksheets[0]
 
     # localizar fila de encabezado y derivar de ahi las columnas reales: los origenes varian
@@ -437,6 +489,7 @@ def cargar_origen(archivo):
     parsed = []  # filas con PID de TODAS las asignaturas (cache del lote)
     dudosos = []  # (ref, pid, dia, celda, problema)
     marcados_ilegibles: list[int] = []
+    filas_sin_ref = 0  # filas con PID y sin Referencia legible (aviso visible al final)
     for fila_i, r in enumerate(
         ws.iter_rows(min_row=fila_header + 1, values_only=True), start=fila_header + 1
     ):
@@ -448,7 +501,14 @@ def cargar_origen(archivo):
         esc = codigo_escuela(
             r[col_esc]
         )  # fuente unica del patron MS/MT/DM (ronda 4 E4: antes RE_ESCUELA.search directo)
-        ref = ref_int(r[0])
+        # era DD: explotaba ante ref invalida ('todo curso con PID debe tener ref valida').
+        # La planilla TI trae filas con PID y sin Referencia (ej. Adultos fila 7): se saltan CON
+        # aviso visible (misma filosofia de la regla de seguridad de datos), no en silencio.
+        try:
+            ref = ref_int(r[0])
+        except ValueError:
+            filas_sin_ref += 1
+            continue
         ses = []
         dudoso_curso = False
         dias_legibles = (
@@ -546,6 +606,10 @@ def cargar_origen(archivo):
         parsed[-1]["ocupado"] = esta_ocupado(
             parsed[-1]["docente"], parsed[-1]["cuil"]
         )  # regla general: basta UNA de las dos columnas (decision usuario 2026-12-15; predicado unico en origen.py)
+    if filas_sin_ref:
+        print(
+            f"aviso: {filas_sin_ref} fila(s) con PID pero sin Referencia legible se saltaron (no entran al analisis)"
+        )
     return DatosOrigen(
         parsed=parsed,
         dudosos=dudosos,
@@ -556,6 +620,7 @@ def cargar_origen(archivo):
         # cada codigo del lote ALL (O(codigos x filas)); ante pid repetido manda la lista completa
         parsed_por_pid={},
         dudosos_por_pid={},
+        sigla=sigla,
     )
 
 
@@ -763,6 +828,7 @@ def escribir_vivo(
     vivo,
     code,
     archivo,
+    sigla,
     p2,
     p3,
     esc0,
@@ -780,9 +846,7 @@ def escribir_vivo(
     wsv = wbv.active
     assert wsv is not None
     wsv.title = "Consulta"
-    _prefijo = os.path.basename(archivo)[
-        :2
-    ]  # instancia: 2 primeros caracteres del origen (DD = destino definitivo)
+    _prefijo = sigla  # sigla del acto publico derivada de A1 (DD era Destino Definitivo; hoy TI)
     # leyenda (decision usuario 2026-12-15): (DD-NTI) elegibles, escuelas antes/tras exclusiones,
     # cursos P0 - combinaciones totales (desglose de mayor a menor, sin las de a 1: no se listan)
     # tamaño de grupo via tamanos() (unica fuente, ronda 4 E4); R_base es paralelo a grupos_base
@@ -912,6 +976,7 @@ def procesar(code, D, archivo, franjas, anclas, cfg):
         print(f"\n== {code}: sin cursos en este origen, se omite ==")
         return
     anio2 = D.anio2
+    sigla = D.sigla
     n0 = len(parsed)
     esc0 = {p["esc"] for p in parsed}
     caen0 = [(p["ref"], p["esc"], p["causa"]) for p in parsed if p["causa"]]
@@ -949,7 +1014,7 @@ def procesar(code, D, archivo, franjas, anclas, cfg):
     # el nombre lleva la rama real (ej. adultos) en vez de la del archivo (consolidado)
     ramas = {p["rama"] for p in parsed if p["rama"]}
     tag = next(iter(ramas)) if D.col_rama and len(ramas) == 1 else cfg.tag_base
-    VIVO = f"salidas/{anio2}DD_{code}_{tag}_comb_vivo{cfg.sufijo_sim}.xlsx"
+    VIVO = f"salidas/{anio2}{sigla}_{code}_{tag}_comb_vivo{cfg.sufijo_sim}{cfg.sufijo_cond}.xlsx"
 
     # marcas de la corrida anterior: la planilla se reescribe pero las marcas se conservan; esas
     # mismas marcas alimentan los _disponible
@@ -983,6 +1048,7 @@ def procesar(code, D, archivo, franjas, anclas, cfg):
         VIVO,
         code,
         archivo,
+        sigla,
         p2,
         p3,
         esc0,
@@ -995,7 +1061,7 @@ def procesar(code, D, archivo, franjas, anclas, cfg):
     )
     # H5: la elegibilidad es dato de dominio y se persiste en su formato propio; el vivo.xlsx
     # queda como vista de consulta y deja de ser la fuente que otros comandos parsean
-    ELEGIBLES_JSON = f"salidas/{anio2}DD_{code}_{tag}_elegibles{cfg.sufijo_sim}.json"
+    ELEGIBLES_JSON = f"salidas/{anio2}{sigla}_{code}_{tag}_elegibles{cfg.sufijo_sim}{cfg.sufijo_cond}.json"
     try:
         with open(ELEGIBLES_JSON, "w", encoding="utf-8") as fh:
             json.dump(
@@ -1050,7 +1116,7 @@ def elegibles_de_vivos(codigos):
     porque importar este modulo rompia con otros argv; hoy el import es seguro."""
     eleg = set()
     for cod in codigos:
-        jsons = glob.glob(f"salidas/*DD_{cod}_*_elegibles*.json")
+        jsons = glob.glob(f"salidas/*{cod}_*_elegibles*.json")
         if jsons:
             try:
                 with open(
@@ -1063,7 +1129,7 @@ def elegibles_de_vivos(codigos):
                 print(
                     f"aviso: elegibles JSON de {cod} ilegible ({e}); parseo el vivo.xlsx"
                 )
-        vivos = glob.glob(f"salidas/*DD_{cod}_*_comb_vivo.xlsx")
+        vivos = glob.glob(f"salidas/*{cod}_*_comb_vivo.xlsx")
         if not vivos:
             print(f"aviso: sin vivo para {cod}, salteo")
             continue
@@ -1094,6 +1160,24 @@ if __name__ == "__main__":
         coords=cargar_coords()
     )  # una lectura de coords POR CORRIDA (H3 ronda 3): viaja en D (NamedTuple, H6)
     FRANJAS, _ruta = cargar_franjas()  # una lectura de franjas POR CORRIDA (H2)
+    if cfg.franjas_libres:
+        # escenario condicional (solo esta corrida): descarta las franjas pedidas ANTES de
+        # derivar anclas, para que el filtro P3 y la rehabilitacion por cercanía usen el
+        # horario simulado (ej. franja liberada por cambio de horario de la escuela).
+        def _queda(f):
+            return (
+                f[2],
+                f[0],
+                f[1],
+                f[3],
+            ) not in cfg.franjas_libres
+
+        FRANJAS = {d: [f for f in ses if _queda((d, *f))] for d, ses in FRANJAS.items()}
+        n_libres = sum(len(s) for s in FRANJAS.values())
+        print(
+            f"escenario condicional (_cond): libero {len(cfg.franjas_libres)} franja(s) pedidas; "
+            f"quedan {n_libres} bloques ocupados; horarios_ocupados.md SIN cambios"
+        )
     ANCLAS_CORRIDA = anclas_de(FRANJAS)
     if cfg.codes_arg == "ALL":
         codes = sorted({p["pid"] for p in D.parsed})

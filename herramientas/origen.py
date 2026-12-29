@@ -180,9 +180,47 @@ def origenes_vigentes():
     ]
 
 
-# consolidado: entrada comun/cache de ejecuciones (literal unica, H10: antes vivia en
-# consolidar.py y pipeline_asignatura.py por separado)
+# consolidado: entrada comun/cache de ejecuciones. El NOMBRE es agnóstico del acto público
+# (decisión usuario 2026-12-29): consolidar.py lo deriva de la cabecera A1 de los orígenes
+# (ej. 'Vacantes Titular Interino 2027' -> TI-consolidado-2027.xlsx); antes era literal
+# 'DD-consolidado-2026.xlsx' y al cambiar el acto el archivo dejaba de reflejar la era.
+# CONSOLIDADO_XLSX queda como fallback/patrón histórico para el aviso de frescura.
 CONSOLIDADO_XLSX = os.path.join(_RAIZ, "entradas", "DD-consolidado-2026.xlsx")
+
+
+def sigla_de_a1(a1, fallback="DD"):
+    """Sigla del acto publico desde la cabecera A1 (misma regla que el pipeline: iniciales del
+    titulo sin 'Vacante(s)' ni el año; fallback 'DD'). Fuente unica para consolidar.py."""
+    t = re.sub(r"[^\w\s]", " ", str(a1 or ""), flags=re.UNICODE)
+    pal = [
+        p
+        for p in t.split()
+        if p.upper() not in ("VACANTES", "VACANTE") and not re.fullmatch(r"20\d{2}", p)
+    ]
+    return "".join(p[0].upper() for p in pal) or fallback
+
+
+def anio2_de_a1(a1, archivo=""):
+    """Dos digitos del año desde A1; fallback al nombre de archivo y luego al año actual
+    (mismos fallbacks del pipeline)."""
+    import time
+
+    m = re.search(r"20(\d{2})", str(a1 or ""))
+    if m:
+        return m.group(1)
+    m = re.search(r"20(\d{2})", str(archivo))
+    return m.group(1) if m else time.strftime("%y")
+
+
+def consolidado_vigente():
+    """Ruta del consolidado vigente: el *-consolidado-20*.xlsx MAS RECIENTE de entradas/;
+    si no hay ninguno, el nombre legacy (aviso de frescura y consumos siguen funcionando
+    antes de la primera consolidacion con el nuevo esquema)."""
+    import glob
+
+    previos = glob.glob(os.path.join(_RAIZ, "entradas", "*-consolidado-20*.xlsx"))
+    return max(previos, key=os.path.getmtime) if previos else CONSOLIDADO_XLSX
+
 
 # Convencion de nombres de los origenes (FUENTE UNICA, ronda 5 T25): los archivos de
 # entradas/ se llaman DD-<Nivel>-Google-<anio>.xlsx (descarga web, fuente de verdad) o
