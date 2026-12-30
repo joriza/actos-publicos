@@ -7,6 +7,7 @@ Uso: python -X utf8 herramientas/consolidar.py   (lee los origenes de entradas/)
 """
 
 import os
+import shutil
 import sys
 from collections import Counter
 
@@ -18,6 +19,7 @@ from correcciones import aplicar_correcciones, avisar_correcciones_ignoradas
 from horarios import DIAS_COD, f, normalizar_dia
 from origen import (
     CONSOLIDADO_XLSX,
+    anio2_de_a1,
     buscar_fila_encabezado,
     cargar_libro_doble,
     clasificacion_base,
@@ -28,6 +30,7 @@ from origen import (
     origenes_vigentes,
     pid_de_celda,
     ref_int,
+    sigla_de_a1,
 )
 
 # convencion del proyecto: comentarios y salidas en espanol
@@ -36,7 +39,46 @@ from origen import (
 # se consume. Fuente de verdad local: DD-*-Google-2026.xlsx (descargadas con
 # actualizar_origenes_web.py); los DD-*-2026.xlsx viejos quedan historicos.
 ORIGENES = origenes_vigentes()
-SALIDA = CONSOLIDADO_XLSX
+
+
+def _salida_consolidado():
+    """Nombre agnóstico del acto publico (decisión usuario 2026-12-29): lo deriva de la
+    cabecera A1 del primer origen vigente (ej. 'Vacantes Titular Interino 2027' ->
+    TI-consolidado-2027.xlsx). REGLA (usuario 2026-12-29): TODOS los orígenes vigentes deben
+    coincidir en tipo de acto y año — la lista puede crecer (hoy 3 ramas), y una mezcla
+    (ej. un origen DD viejo junto a unos TI) cortaría con mensaje claro antes de fusionar.
+    Si la cabecera no se puede leer, cae al nombre legacy para no bloquear la consolidacion."""
+    pares = []
+    for archivo, _rama in ORIGENES:
+        try:
+            wb = openpyxl.load_workbook(archivo, data_only=True, read_only=True)
+            a1 = wb.worksheets[0]["A1"].value
+            wb.close()
+            pares.append(
+                (os.path.basename(archivo), sigla_de_a1(a1), anio2_de_a1(a1, archivo))
+            )
+        except Exception as e:  # noqa: BLE001 — degradación controlada: aviso y fallback legacy
+            print(
+                f"aviso: no pude derivar sigla/año de A1 de {os.path.basename(archivo)} "
+                f"({type(e).__name__}: {e}); uso el nombre legacy"
+            )
+            return CONSOLIDADO_XLSX
+    inconsistentes = [
+        (a, s, y) for a, s, y in pares if (s, y) != (pares[0][1], pares[0][2])
+    ]
+    if inconsistentes:
+        sys.exit(
+            "origenes con acto/año inconsistentes: "
+            + ", ".join(f"{a}={s}{y}" for a, s, y in inconsistentes)
+            + f" (esperado {pares[0][1]}{pares[0][2]}); corregí los orígenes en origen.origenes_vigentes"
+        )
+    raiz = os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(
+        raiz, "..", "entradas", f"{pares[0][1]}-consolidado-20{pares[0][2]}.xlsx"
+    )
+
+
+SALIDA = _salida_consolidado()
 # vocabulario de dias: DIAS_TITULO es la unica tabla literal (ronda 4 E4); DIAS y DIAS_SAB se
 # derivan de ella y de DIAS_COD (horarios.py, unica tabla canonica LUN..SAB). Sin repetir nombres.
 DIAS_TITULO = {
@@ -238,31 +280,62 @@ def main():
             f"PIDs presentes en mas de una rama (excluyentes al evaluar): {', '.join(multi)}"
         )
 
+    # NOMBRES Y ANCHOS DEFINIDOS POR EL USUARIO (2026-12-29, tomados de su edición manual
+    # del consolidado como ejemplo): par (nombre en el Excel, clave del dato). Los nombres
+    # NO se recalculan ni los anchos por contenido: son fijos, verificación de unicidad
+    # incluida para que el autofiltro siga siendo usable.
     columnas = [
-        "Referencia",
-        "Rama",
-        "Escuela",
-        "Direccion",
-        "Localidad",
-        "Asignatura (PID)",
-        "Tipo",
-        "Cantidad",
-        "Anio",
-        "Division",
-        "Turno",
-        *dias_out,
-        "Observaciones",
-        "Tipo de Vacante",
-        "CUPOF",
-        "Docente Designado",
-        "Estado",
+        ("Ref", "Referencia"),
+        ("Rama", "Rama"),
+        ("Escuela", "Escuela"),
+        ("Direccion", "Direccion"),
+        ("Localidad", "Localidad"),
+        ("PID", "Asignatura (PID)"),
+        ("Tipo", "Tipo"),
+        ("C", "Cantidad"),
+        ("A", "Anio"),
+        ("D", "Division"),
+        ("T", "Turno"),
+        *((d, d) for d in dias_out),
+        ("Observaciones", "Observaciones"),
+        ("Tipo de Vacante", "Tipo de Vacante"),
+        ("CUPOF", "CUPOF"),
+        ("DocDec", "Docente Designado"),
+        ("Estado", "Estado"),
     ]
+    nombres_excel = [n for n, _k in columnas]
+    if len(nombres_excel) != len(set(nombres_excel)):
+        repes = sorted({n for n in nombres_excel if nombres_excel.count(n) > 1})
+        sys.exit(f"encabezados repetidos en el consolidado: {repes}")
+    ANCHOS_USUARIO = {
+        "Ref": 6.28515625,
+        "Rama": 12.0,
+        "Escuela": 13.0,
+        "Direccion": 20.42578125,
+        "Localidad": 21.42578125,
+        "PID": 6.28515625,
+        "Tipo": 13.28515625,
+        "C": 3.85546875,
+        "A": 13.0,
+        "D": 13.0,
+        "T": 13.0,
+        "Lunes": 15.140625,
+        "Martes": 13.0,
+        "Miercoles": 13.0,
+        "Jueves": 13.0,
+        "Viernes": 13.0,
+        "Observaciones": 19.85546875,
+        "Tipo de Vacante": 20.28515625,
+        "CUPOF": 10.0,
+        "DocDec": 14.5703125,
+        "Estado": 12.140625,
+    }
 
     wb = openpyxl.Workbook()
     ws = wb.active
     assert ws is not None  # openpyxl siempre crea la hoja inicial
     ws.title = "Consolidado"
-    ws.append(columnas)
+    ws.append(nombres_excel)
     for c in ws[1]:
         c.font = Font(bold=True)
     fill = {
@@ -271,21 +344,25 @@ def main():
         "Horario ilegible": PatternFill("solid", start_color="FFFFF2CC"),
         "Sin horario": PatternFill("solid", start_color="FFFFF2CC"),
     }
+    # fondo suave en TODAS las celdas (decision usuario 2026-12-29): menos agresivo que el
+    # blanco; los rellenos de estado (escritos después) lo pisan donde corresponde.
+    base = PatternFill("solid", start_color="FFF4F6F8")
     for x in todas:
-        ws.append([x[c] for c in columnas])
+        ws.append([x[k] for _n, k in columnas])
+        for c in ws[ws.max_row]:
+            c.fill = base
         fl = fill.get(x["Estado"])
         if fl:
             for c in ws[ws.max_row]:
                 c.fill = fl
+    for c in ws[1]:
+        c.fill = base
     ws.freeze_panes = "A2"
     ws.auto_filter.ref = ws.dimensions
-    for i, c in enumerate(columnas, start=1):
-        ancho = max(
-            [len(c)] + [len(str(x[c])) for x in todas if x[c] is not None][:200]
-        )
-        ws.column_dimensions[oxl_utils.get_column_letter(i)].width = min(ancho + 2, 42)
-        if c in dias_out:
-            ws.column_dimensions[oxl_utils.get_column_letter(i)].width = 26
+    for i, (nombre, _k) in enumerate(columnas, start=1):
+        ws.column_dimensions[oxl_utils.get_column_letter(i)].width = ANCHOS_USUARIO[
+            nombre
+        ]
         ws.cell(row=1, column=i).alignment = Alignment(wrap_text=True)
 
     d = os.path.dirname(SALIDA)
@@ -294,6 +371,11 @@ def main():
             os.makedirs(d, exist_ok=True)
         except OSError as e:
             sys.exit(f"no pude crear el directorio de salida {d!r}: {e}")
+    if os.path.exists(SALIDA):
+        # respaldo SIEMPRE antes de pisar (decisión usuario 2026-12-29): una regeneración
+        # no debe perder nunca ediciones manuales del usuario sobre el consolidado.
+        shutil.copy2(SALIDA, SALIDA + ".bak")
+        print(f"respaldo del consolidado previo: {SALIDA}.bak")
     wb.save(SALIDA)
     print(f"consolidado: {len(todas)} vacantes -> {SALIDA}")
     print(

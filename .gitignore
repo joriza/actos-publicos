@@ -1,3 +1,5 @@
 ~$*
 nul
 __pycache__/
+embudo_actos.egg-info/
+*.egg-info/

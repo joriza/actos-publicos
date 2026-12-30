@@ -75,7 +75,9 @@ Ejemplo real (NTI sobre `DD-Secundatia-2026.xlsx`): 39 cursos → 16 (escuelas) 
 ## Herramientas
 
 `herramientas/consolidar.py` fusiona los orígenes de `entradas/` en el **consolidado**
-`entradas/DD-consolidado-2026.xlsx`: una fila por vacante, campo **Rama**, horarios normalizados
+`entradas/<SIGLA>-consolidado-<AÑO>.xlsx` (ej. `TI-consolidado-2027.xlsx`; nombre agnóstico
+que consolidar.py deriva de la cabecera A1 del origen; el `DD-consolidado-2026.xlsx` anterior
+queda como histórico): una fila por vacante, campo **Rama**, horarios normalizados
 (`HH:MM-HH:MM` por día), estado calculado (Disponible / Cubierta (roja) / Cierre de curso /
 Horario ilegible / Sin horario), orden por Referencia creciente sin ids repetidos. Es el **archivo
 de entrada común** a las ejecuciones (funciona como caché compartida): los procesos toman datos de
@@ -97,10 +99,19 @@ python herramientas/pipeline_asignatura.py ALL <ARCHIVO>                       #
 quedan como texto). Con el local fresco no se toca la red. Los orígenes no web (históricos,
 consolidado, `_simu`) no tienen chequeo de edad.
 
-Genera `salidas/27DD_<CODIGO>_<TAG>_comb_vivo[_sim].xlsx` con: leyenda A1 (elegibles, escuelas,
+**Escenario condicional de horarios (2026-12-29)**: `FRANJAS_LIBRES="VIE 16:00-18:00 MS0004"
+(varias separadas por coma)` descarta esas franjas ocupadas SOLO para esa corrida — el filtro P3
+y las anclas derivadas usan el horario simulado, y las salidas llevan sufijo `_cond` (ej.
+`27TI_IAF_..._comb_vivo_cond.xlsx`). `horarios_ocupados.md` NO se toca: la fuente única manda;
+el condicional es un escenario de corrida (ej. franja que la escuela puede liberar por cambio de
+horario). Entrada inválida corta con mensaje claro.
+
+Genera `salidas/27TI_<CODIGO>_<TAG>_comb_vivo[_sim].xlsx` con: leyenda A1 (elegibles, escuelas,
 cursos, combinaciones con desglose), cursos elegibles arriba y catálogo de combinaciones abajo
-(las de a 1 no se listan). Prefijo `27DD` = año de la celda A1 del origen + "Destino Definitivo";
-el `_sim` solo aparece con `EXCL_CURSOS_SIM=refs` (simulación no permanente que quita cursos).
+(las de a 1 no se listan). Prefijo `27TI` = año de la celda A1 del origen + sigla del acto
+publico tomada de A1 (iniciales del titulo sin "Vacantes" ni el año: era "Destino Definitivo"
+→ `DD`, hoy "Titular Interino" → `TI`); fallback `DD` ante encabezado inesperado. El sufijo
+`_sim` solo aparece con `EXCL_CURSOS_SIM=refs` (simulación no permanente que quita cursos).
 El markdown ya no se genera: el `_vivo.xlsx` contiene todo (decisión 2026-12-15). **Columna
 "Traslado" (2026-12-17)**: en el bloque de cursos, tiempo estimado domicilio→escuela con recargo
 de tráfico urbano ×2 (`coordenadas` de `entradas/escuelas_coords.json`; sin coords = celda vacía
@@ -140,7 +151,8 @@ Google local); regenerar con `python -X utf8 herramientas/consolidar.py`.
 visible las **vacantes en ROJO** (cubiertas, marca del operador), las filas con **"Cierre de
 curso"** en Docente Designado y las de horario ilegible. **El crudo manda**: no se heredan
 correcciones manuales previas — cualquier corrección de dato futuro se documenta explícitamente
-en `reglas.md` con confirmación del usuario. El parser de horarios (PASO 1)
+en `reglas.md` con confirmación del usuario. Filas con PID pero **sin Referencia legible**
+(planilla TI) se saltan con aviso visible en stdout. El parser de horarios (PASO 1)
 tolera los formatos que deja cada operador de carga (`hs` pegado, coma/punto decimal, `920` =
 9:20, guion como rango, sesiones dobles en una celda, espacios en los minutos); los horarios
 **siempre vienen en pares inicio/fin** y se emparejan en orden.
